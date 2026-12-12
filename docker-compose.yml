@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: wrms-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wrms
+      POSTGRES_PASSWORD: wrms
+      POSTGRES_DB: wrms
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - wrms-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wrms -d wrms"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  wrms-pgdata:
