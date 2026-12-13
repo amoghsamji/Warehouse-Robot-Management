@@ -1,15 +1,3 @@
-"""Engine: E1 · Owner: Chinmay B Sabarad · Implements: FR1-FR9, NFR1-NFR4, UC1-UC6
-The dispatcher: E1 is the hub. It takes orders in, keeps the heap, matches robots,
-asks E2 for routes and E3 for stock and pick transactions, and moves every task
-through its lifecycle. E2 and E3 never talk to each other directly.
-
-Design decision: producer-consumer with a condition variable.
-  Producers: the REST order handler, a robot becoming free, an offline robot's task
-             being requeued, a charged robot leaving its dock.
-  Consumer:  _consumer() sleeps in cond.wait_for(...) and wakes only when there is a
-             ready task AND a free robot. No polling loop burns CPU between orders.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -71,14 +59,10 @@ class Dispatcher:
         self._consumer_task: asyncio.Task | None = None
         self._last_aging = time.monotonic()
         self._wake = False
-        self.putaways: list[Putaway] = []  # restock jobs waiting for a robot (FIFO)
+        self.putaways: list[Putaway] = []
         self.putaway_by_robot: dict[str, Putaway] = {}
 
-    # ---------- INBOX: restock = a robot carries stock from INBOX to the bin ----------
-
     def request_restock(self, bin_id: str, product_id: int, product: str, qty: int, access: tuple[int, int]) -> None:
-        """Restock is physical: the units arrive at INBOX and a robot puts them away.
-        Stock only increases when the robot reaches the bin (E3 transaction there)."""
         self.putaways.append(Putaway(bin_id, product_id, product, qty, access))
         bus.emit("E1", "putaway", f"Restock {bin_id} +{qty} {product}: putaway job queued at INBOX")
 
@@ -110,8 +94,6 @@ class Dispatcher:
                  robot=r.id, bin=job.bin_id)
         self._go_home(r, t)
 
-    # ---------- lifecycle ----------
-
     def start(self) -> None:
         self._consumer_task = asyncio.create_task(self._consumer(), name="dispatcher")
 
@@ -122,10 +104,7 @@ class Dispatcher:
             if t:
                 t.cancel()
 
-    # ---------- producers ----------
-
     async def submit(self, req: OrderIn) -> dict:
-        """FR1 / UC1: stock check (E3) -> split (FR5) -> one heap entry per task. Raises StockError."""
         now = datetime.now(UTC)
         deadline = req.deadline or now + (timedelta(hours=4) if req.urgency == "same_day" else timedelta(days=2))
         if deadline <= now:
@@ -139,7 +118,7 @@ class Dispatcher:
         order = Order(order_id, req.customer_id, req.urgency, deadline, created_at=created,
                       timeline=[{"t": self.w.t, "status": "QUEUED", "at": time.time()}])
         self.orders[order_id] = order
-        bus.emit("E3", "stock_check", f"Stock check #{order_id}: " + ", ".join(f"{a.product_name} ×{a.qty} in {a.bin_id}" for a in allocs) + " ✓",
+        bus.emit("E3", "stock_check", f"Stock check #{order_id}: " + ", ".join(f"{a.product_name} ×{a.qty} in {a.bin_id}" for a in allocs),
                  order=order_id)
         for a, tid in zip(allocs, task_ids, strict=True):
             key = (round(score(req.urgency, created, settings.aging_minutes_per_second), 2), deadline.timestamp(), self.queue.ticket())
@@ -162,14 +141,11 @@ class Dispatcher:
             self.cond.notify_all()
 
     def claimed(self) -> dict[str, int]:
-        """Units promised to open tasks per bin, so two orders are never promised the same unit."""
         out: dict[str, int] = {}
         for t in self.tasks.values():
             if t.status in OPEN:
                 out[t.bin_id] = out.get(t.bin_id, 0) + t.qty
         return out
-
-    # ---------- consumer ----------
 
     def _ready(self) -> bool:
         if not any(eligibility(r, settings.low_battery) == "" for r in self.w.robots.values()):
@@ -184,7 +160,6 @@ class Dispatcher:
                 await self._dispatch_round()
 
     async def _dispatch_round(self) -> None:
-        """UC2: pop the smallest key, match the cheapest eligible robot, route it (E2)."""
         t, deferred = self.w.t, []
         while (item := self.queue.pop()) is not None:
             tid, key = item
@@ -199,7 +174,7 @@ class Dispatcher:
             robot.urgent = task.urgency == "same_day"
             robot.task_started = time.time()
             res = self.w.router.plan(robot.id, task.access, t, "to_bin")
-            if res.unreachable and "walled in" in res.unreachable:  # scenario 8: stays queued, retried later
+            if res.unreachable and "walled in" in res.unreachable:
                 self._free(robot, t)
                 task.retry_after_tick = t + 20
                 deferred.append(item)
@@ -225,10 +200,8 @@ class Dispatcher:
         bus.emit("E1", "match", f"#{task.order_id} → {robot.id} · cost {best.cost:.1f} = Manhattan {best.distance} + "
                  f"0.1×(100−{best.battery:.0f})", robot=robot.id, order=task.order_id)
 
-    # ---------- per tick: move every task through its lifecycle ----------
-
     async def on_tick(self, t: int) -> None:
-        if time.monotonic() - self._last_aging >= settings.aging_interval_s:  # FR3 / UC3
+        if time.monotonic() - self._last_aging >= settings.aging_interval_s:
             self._last_aging = time.monotonic()
             if len(self.queue):
                 aging_tick(self.queue, self.tasks, settings.aging_minutes_per_second)
@@ -237,7 +210,7 @@ class Dispatcher:
         for r in list(self.w.robots.values()):
             if r.online and not r.paused:
                 await self._advance(r, t)
-        if self.putaways and not len(self.queue):  # customer orders first, restocking when the heap is empty
+        if self.putaways and not len(self.queue):
             self._start_putaways(t)
         self.metrics.tick(self.w.robots.values())
         if any(self.tasks[e[3]].retry_after_tick == t for e in self.queue.heap if e[3] in self.queue):
@@ -317,7 +290,6 @@ class Dispatcher:
             self.w.router.plan(r.id, self._pack_cell(r), t, "to_pack")
 
     async def _pick_failed(self, r: Robot, task: Task, t: int, why: str | None) -> None:
-        """FR21: the transaction rolled back -> try another bin, else requeue."""
         self.picks.pop(r.id, None)
         alt = await alternative_bin(self.w.db, task.product_id, task.qty, task.bin_id, self.claimed())
         if alt:
@@ -340,7 +312,6 @@ class Dispatcher:
         self._go_home(r, t)
 
     def _free(self, r: Robot, t: int) -> None:
-        """The robot is free for work (producer: wakes the consumer)."""
         r.mission, r.state, r.goal, r.task_id, r.urgent, r.pick_progress = "idle", RobotState.IDLE, None, None, False, 0.0
         if r.resume is None:
             r.task_started = None
@@ -351,7 +322,7 @@ class Dispatcher:
     def _go_home(self, r: Robot, t: int) -> None:
         r.task_id, r.urgent, r.pick_progress, r.task_started = None, False, 0.0, None
         self.metrics.idle_signals += 1
-        self._wake = True  # a robot driving home is free: the consumer may hand it a new task
+        self._wake = True
         if r.battery < settings.low_battery or r.cell == r.home:
             self._free(r, t)
         else:
@@ -364,7 +335,6 @@ class Dispatcher:
         return next((c for c in cells if c not in taken), cells[0])
 
     async def _charge(self, r: Robot) -> None:
-        """FR6 / UC5: P() on the dock semaphore (waits, no spinning), then drive to the dock."""
         try:
             r.mission, r.state = "dock_queue", RobotState.WAITING
             if self.docks.count == 0:
@@ -378,8 +348,6 @@ class Dispatcher:
         finally:
             self.charge_jobs.pop(r.id, None)
 
-    # ---------- failures (FR8 / UC6) ----------
-
     async def on_robot_offline(self, r: Robot, t: int) -> None:
         if job := self.picks.pop(r.id, None):
             await job.txn.abort(f"{r.id} went offline")
@@ -390,7 +358,7 @@ class Dispatcher:
             await self.w.repo.assign_dock(r.dock_id, None)
             r.dock_id = None
         if job := self.putaway_by_robot.pop(r.id, None):
-            self.putaways.insert(0, job)  # the stock is still at INBOX (or on the dead robot): try again
+            self.putaways.insert(0, job)
         task = self.tasks.get(r.task_id) if r.task_id else None
         if task and task.status in (TaskStatus.ASSIGNED, TaskStatus.PICKING):
             await self._requeue(task)
@@ -406,7 +374,7 @@ class Dispatcher:
     async def _requeue(self, task: Task) -> None:
         task.status, task.robot_id = TaskStatus.QUEUED, None
         await self.w.repo.set_task(task.id, "QUEUED", clear_robot=True)
-        self.queue.push(task.id, task.key)  # the ORIGINAL key: no loss of priority (FR8)
+        self.queue.push(task.id, task.key)
         self.metrics.requeued += 1
         await self._sync_order(task.order_id)
         self._push_queue()
@@ -424,8 +392,6 @@ class Dispatcher:
         self._push_queue()
         return True
 
-    # ---------- order status (FR23) ----------
-
     async def _sync_order(self, order_id: int) -> None:
         order = self.orders[order_id]
         sts = [self.tasks[t].status for t in order.task_ids]
@@ -442,7 +408,7 @@ class Dispatcher:
             new = OrderStatus.QUEUED
         if new != order.status:
             await self._set_order(order, new)
-        else:  # a task moved on (robot assigned, picking...) inside the same order status: show it too
+        else:
             bus.push("order_status", order=self.order_public(order_id))
 
     async def _set_order(self, order: Order, status: OrderStatus) -> None:
@@ -455,8 +421,6 @@ class Dispatcher:
             self.metrics.shipped_at.append(time.time())
             bus.emit("E1", "shipped", f"#{order.id} SHIPPED · {time.monotonic() - order.created_at:.1f} s from intake", order=order.id)
         bus.push("order_status", order=self.order_public(order.id))
-
-    # ---------- views ----------
 
     def order_public(self, order_id: int) -> dict:
         o = self.orders[order_id]
