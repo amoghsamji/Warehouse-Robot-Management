@@ -1,0 +1,64 @@
+from __future__ import annotations
+
+import heapq
+import itertools
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from app.engines.e2_path_planning.grid import Grid
+from app.engines.e2_path_planning.heuristics import manhattan
+from app.engines.e2_path_planning.tracing import SearchTrace
+
+Cell = tuple[int, int]
+Heuristic = Callable[[Cell, Cell], float]
+
+
+@dataclass
+class SearchResult:
+    path: list[Cell] | None
+    cost: float
+    expanded: int
+    compute_ms: float
+
+
+def search(grid: Grid, start: Cell, goal: Cell, h: Heuristic = manhattan,
+           blocked: set[Cell] | None = None, trace: SearchTrace | None = None) -> SearchResult:
+    t0 = time.perf_counter()
+    blocked = blocked or set()
+    if not grid.walkable(start) or not grid.walkable(goal) or goal in blocked:
+        return SearchResult(None, float("inf"), 0, 0.0)
+    seq = itertools.count()
+    g: dict[Cell, float] = {start: 0.0}
+    parent: dict[Cell, Cell | None] = {start: None}
+    open_heap = [(h(start, goal), h(start, goal), next(seq), start)]
+    closed: set[Cell] = set()
+    while open_heap:
+        f, hh, _, cell = heapq.heappop(open_heap)
+        if cell in closed:
+            continue
+        closed.add(cell)
+        if trace:
+            trace.expand(cell, g[cell], hh, len(open_heap))
+        if cell == goal:
+            return SearchResult(rebuild(parent, goal), g[goal], len(closed), (time.perf_counter() - t0) * 1000)
+        for nxt in grid.neighbours(cell):
+            if nxt in closed or nxt in blocked:
+                continue
+            ng = g[cell] + grid.cost(cell, nxt)
+            if ng < g.get(nxt, float("inf")):
+                g[nxt] = ng
+                parent[nxt] = cell
+                hn = h(nxt, goal)
+                heapq.heappush(open_heap, (ng + hn, hn, next(seq), nxt))
+    return SearchResult(None, float("inf"), len(closed), (time.perf_counter() - t0) * 1000)
+
+
+def rebuild(parent: dict[Cell, Cell | None], goal: Cell) -> list[Cell]:
+    path: list[Cell] = []
+    cur: Cell | None = goal
+    while cur is not None:
+        path.append(cur)
+        cur = parent[cur]
+    path.reverse()
+    return path
