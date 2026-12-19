@@ -1,3 +1,4 @@
+// Vitest: the client-side logic that turns WebSocket messages into screen state (FR29, NFR16).
 import { describe, expect, it } from 'vitest'
 import { binClass } from '../lib/constants'
 import type { Bin } from '../lib/types'
@@ -23,9 +24,9 @@ describe('store reducer', () => {
       reservations: { added: [[4, 4, 10, 'R1']], removed: [[2, 2, 9]] } })
     const keys = [...useStore.getState().reservations.keys()]
     expect(keys).toContain('4,4,10')
-    expect(keys).toContain('5,5,-1')
+    expect(keys).toContain('5,5,-1') // parked robots stay
     expect(keys).not.toContain('2,2,9')
-    expect(keys).not.toContain('1,1,3')
+    expect(keys).not.toContain('1,1,3') // older than t - 1
   })
 
   it('keeps the newest event first and lights the engine spotlight', () => {

@@ -1,3 +1,5 @@
+// Engine: E4 · Owner: Pranav K Chougule · REST client. Commands go over REST; state comes back over the WebSocket.
+
 export class ApiError extends Error {
   status: number
   field?: string

@@ -1,3 +1,5 @@
+// Engine: E4 · Owner: Pranav K Chougule · Types mirrored from the backend's Pydantic/dataclass models.
+
 export type Cell = [number, number]
 export type RobotState = 'IDLE' | 'ASSIGNED' | 'MOVING' | 'PICKING' | 'CHARGING' | 'OFFLINE' | 'WAITING'
 export type EngineId = 'E1' | 'E2' | 'E3' | 'E4'
@@ -34,7 +36,7 @@ export interface Robot {
   dock_id: string | null
   picks: number
   pick_progress: number
-  path: [number, number, number][]
+  path: [number, number, number][] // [t, row, col]
 }
 
 export interface Rack {
@@ -53,7 +55,7 @@ export interface GridInfo {
   cols: number
   cells: number[][]
   racks: Rack[]
-  areas: Record<string, Cell[]>
+  areas: Record<string, Cell[]> // INBOX, OUTBOX, CHARGING STATION
   docks: Cell[]
   pack: Cell[]
   receiving: Cell[]

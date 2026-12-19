@@ -1,3 +1,7 @@
+// Engine: E4 · Owner: Pranav K Chougule
+// The single client-side store. It is filled by the WebSocket only: a snapshot on
+// connect, then one small reducer per message type. Components read slices of it.
+
 import { create } from 'zustand'
 import { api } from '../lib/api'
 import type {
@@ -24,10 +28,10 @@ interface State {
   docks: Docks | null
   metrics: Metrics | null
   decision: Decision | null
-  decisions: Record<number, Decision>
+  decisions: Record<number, Decision> // task_id -> why that robot was chosen (E1)
   orders: Record<number, OrderView>
   e2: E2Info | null
-  reservations: Map<string, string>
+  reservations: Map<string, string> // "r,c,t" -> robot; t = -1 means parked
   events: LogEvent[]
   spotlight: Partial<Record<EngineId, { message: string; at: number }>>
   conflicts: Conflict[]
@@ -35,14 +39,14 @@ interface State {
   bins: Record<string, Bin>
   txn: TxnStep[]
   dbVersion: Record<string, number>
-  flashes: Record<string, number>
+  flashes: Record<string, number> // "table:key" -> time
   alerts: { kind: string; [k: string]: unknown }[]
   scenario: Snapshot['scenario']
   settings: Snapshot['settings'] | null
   race: unknown
   role: Role
   setRole: (r: Role) => void
-  focusRobot: string | null
+  focusRobot: string | null // set by Orders ("watch robot"), read by the Dashboard
   setFocusRobot: (id: string | null) => void
   apply: (m: ServerMessage) => void
   setConnected: (up: boolean) => void
@@ -150,6 +154,7 @@ export const useStore = create<State>((set, get) => ({
   },
 }))
 
+// Smooth motion between ticks: 0 right after a tick, 1 when the next one is due.
 export function tickFraction(): number {
   const { lastTickAt, tickMs, speed, running } = useStore.getState()
   if (!running) return 1

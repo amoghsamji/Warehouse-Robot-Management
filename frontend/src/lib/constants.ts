@@ -27,9 +27,12 @@ export const MISSION_LABEL: Record<string, string> = {
   demo: 'Demo move', offline: 'Offline', to_inbox: 'Collecting stock at INBOX', putaway: 'Putting stock away',
 }
 
+/** The three places every visitor must find instantly, with one colour each (used in 3D, 2D and legend). */
 export const AREA_COLORS: Record<string, string> = { INBOX: '#2563eb', OUTBOX: '#16a34a', 'CHARGING STATION': '#f59e0b' }
 
+/** "R03-L2-S07" -> "R03" (bin ids are rack-shelf-slot). */
 export const rackOf = (binId: string) => binId.split('-L')[0]
+/** "R03-L2-S07" -> "R03 · Shelf 2 · Slot 07": how a person reads a location. */
 export function binLabel(binId: string): string {
   const m = /^(.+)-L(\d+)-S(\d+)$/.exec(binId)
   return m ? `${m[1]} · Shelf ${m[2]} · Slot ${m[3]}` : binId

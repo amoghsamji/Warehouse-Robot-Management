@@ -1,3 +1,8 @@
+// Engine: E4 · Owner: Pranav K Chougule · Implements: FR29, NFR16
+// One WebSocket per browser tab, shared by every component through the store.
+// The server sends a snapshot on connect, then batches of changes. On a drop we
+// reconnect and get a fresh snapshot, so the UI never needs a refresh button.
+
 import type { ServerMessage } from './types'
 
 type Handler = (msg: ServerMessage) => void
