@@ -1,3 +1,7 @@
+"""Engine: E1 · Owner: Chinmay B Sabarad · Implements: FR9, FR34 (data)
+Dispatch metrics: time to assign, orders per minute, robot utilisation, pick time.
+"""
+
 from __future__ import annotations
 
 import time
@@ -7,8 +11,8 @@ from dataclasses import dataclass, field
 
 @dataclass
 class Metrics:
-    assign_s: deque = field(default_factory=lambda: deque(maxlen=200))
-    pick_s: deque = field(default_factory=lambda: deque(maxlen=200))
+    assign_s: deque = field(default_factory=lambda: deque(maxlen=200))  # intake -> robot matched
+    pick_s: deque = field(default_factory=lambda: deque(maxlen=200))  # matched -> shipped
     shipped_at: deque = field(default_factory=lambda: deque(maxlen=500))
     busy_ticks: dict[str, int] = field(default_factory=dict)
     total_ticks: int = 0

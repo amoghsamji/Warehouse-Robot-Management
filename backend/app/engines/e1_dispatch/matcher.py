@@ -1,3 +1,15 @@
+"""Engine: E1 · Owner: Chinmay B Sabarad · Implements: FR4, FR7, UC2
+Which robot gets the next task?
+
+Design decision: greedy, with cost = Manhattan distance + 0.1 x (100 - battery).
+Distance dominates; battery breaks near-ties in favour of the fuller robot. Only
+IDLE robots (or robots driving home, which are free) with battery >= 20 % qualify.
+We rank with the cheap Manhattan estimate and ask E2 for a real route only for the
+winner, so one dispatch costs one A* search, not one per robot.
+Strategy pattern: GreedyMatcher today; HungarianMatcher (optimal batch assignment)
+is the planned upgrade and can be swapped in without touching the dispatcher.
+"""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -24,6 +36,7 @@ class Candidate:
 
 
 def eligibility(r: Robot, low_battery: float) -> str:
+    """'' if the robot may take a task, else the reason it may not (shown in the E1 lens)."""
     if not r.online:
         return "offline"
     if r.paused:
@@ -54,5 +67,7 @@ class GreedyMatcher(Matcher):
 
 
 class HungarianMatcher(Matcher):
+    """Future work: optimal assignment of a whole batch of tasks to robots (O(n^3))."""
+
     def match(self, target, robots, low_battery):
         raise NotImplementedError("planned upgrade; GreedyMatcher is used")

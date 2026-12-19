@@ -1,3 +1,8 @@
+-- Engine: E3 · Owner: Subhash Reddy · Implements: FR22, FR23, UC16, UC17
+-- Design decision: business rules live in the database, so they hold no matter which
+-- client writes (the API, a script, or the psql prompt).
+
+-- ---------- FR23: status lifecycle -------------------------------------------------
 INSERT INTO allowed_transition (entity, from_status, to_status, reason) VALUES
   ('order', 'QUEUED',   'ASSIGNED',  'a robot was matched'),
   ('order', 'ASSIGNED', 'PICKING',   'robot reached the bin'),
@@ -36,6 +41,8 @@ CREATE TRIGGER trg_status BEFORE UPDATE OF status ON orders
 CREATE TRIGGER trg_status BEFORE UPDATE OF status ON tasks
     FOR EACH ROW EXECUTE FUNCTION check_status_transition();
 
+-- ---------- FR22: low-stock alert, fired only on the downward crossing --------------
+-- OLD.qty >= level AND NEW.qty < level: one alert per crossing, not one per pick while low.
 CREATE OR REPLACE FUNCTION low_stock_alert() RETURNS trigger AS $$
 BEGIN
     INSERT INTO alerts (product_id, bin_id, qty) VALUES (NEW.product_id, NEW.bin_id, NEW.qty);
@@ -49,6 +56,8 @@ CREATE TRIGGER trg_low_stock AFTER UPDATE OF qty ON inventory
     FOR EACH ROW WHEN (OLD.qty >= OLD.reorder_level AND NEW.qty < NEW.reorder_level)
     EXECUTE FUNCTION low_stock_alert();
 
+-- ---------- Live Database page: announce every row change -------------------------
+-- The dashboard listens on 'row_change' and flashes the row (NFR16: on screen within 1 s).
 CREATE OR REPLACE FUNCTION notify_row_change() RETURNS trigger AS $$
 BEGIN
     PERFORM pg_notify('row_change', json_build_object('table', TG_TABLE_NAME, 'op', TG_OP, 'row', row_to_json(NEW))::text);

@@ -1,3 +1,7 @@
+"""Scripted demo scenarios: one click each, deterministic (fixed layout, seed and
+timeline), and resettable. Each one shows one requirement working, live.
+"""
+
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
@@ -31,31 +35,37 @@ def order(sim: Simulation, product_id: int, qty: int = 1, urgency: str = "routin
 
 async def rush_hour(sim: Simulation) -> None:
     await sim.reset("warehouse_30x30", robots=4, seed=7, play=False)
-    sim.at(1, order(sim, 3, urgency="routine"))
+    sim.at(1, order(sim, 3, urgency="routine"))  # this routine order ages while same-day ones arrive
     mix = ["same_day", "routine", "same_day", "routine", "routine", "same_day", "routine", "same_day", "routine", "same_day", "routine"]
     for i, urg in enumerate(mix):
         sim.at(2 + 2 * i, order(sim, 1 + (i * 7) % 20, urgency=urg, customer=1 + i % 3))
 
 
 async def crossing(sim: Simulation) -> None:
+    """The worked example: R1 (urgent) west->east and R2 (routine) north->south reach (6,5) together."""
     await sim.reset("small_10x10", robots=2, positions={"R1": (6, 0), "R2": (1, 5)}, seed=7, play=False)
     sim.at(1, _drive(sim, "R1", (6, 9), urgent=True))
     sim.at(1, _drive(sim, "R2", (8, 5)))
 
 
 async def head_on(sim: Simulation) -> None:
+    """R1 drives down column 5 while R2 drives up it. The naive route would SWAP them between
+    (5,5) and (6,5) at t4, which no vertex check sees; the swap check rejects it and R2 steps
+    aside into (6,6) to let R1 pass."""
     await sim.reset("small_10x10", robots=2, positions={"R1": (2, 5), "R2": (8, 4)}, seed=7, play=False)
     sim.at(1, _drive(sim, "R1", (8, 5), urgent=True))
     sim.at(1, _drive(sim, "R2", (1, 5)))
 
 
 async def deadlock(sim: Simulation) -> None:
+    """R1 (older) deep in the dead-end aisle needs out; R2 (younger) blocks it and wants R1's cell."""
     await sim.reset("small_10x10", robots=3, positions={"R1": (3, 9), "R2": (3, 8)}, seed=7, play=False)
     sim.at(1, _drive(sim, "R1", (9, 7)))
     sim.at(1, _drive(sim, "R2", (3, 9)))
 
 
 async def last_unit(sim: Simulation) -> None:
+    """FR26: run the two-picker race, then a live pick whose bin is emptied under it -> ROLLBACK -> re-route."""
     await sim.reset("warehouse_30x30", robots=4, seed=7, play=False)
     row = await sim.db.fetchone("SELECT product_id FROM inventory GROUP BY product_id HAVING count(*) >= 2 ORDER BY product_id LIMIT 1")
     pid = row["product_id"]
@@ -67,17 +77,19 @@ async def last_unit(sim: Simulation) -> None:
     bus.push("race_demo", result=out)
     sim.at(1, order(sim, pid, 1, "same_day"))
 
-    async def shrink() -> None:
+    async def shrink() -> None:  # another channel takes the stock while the robot is on its way
         await sim.db.execute("UPDATE inventory SET qty = 0 WHERE product_id = %s AND bin_id = %s", pid, bins[0]["bin_id"])
         bus.emit("E3", "shrink", f"Stock in {bins[0]['bin_id']} taken by another channel (qty → 0) while the robot travels")
     sim.at(4, shrink)
 
 
 async def dock_contention(sim: Simulation) -> None:
+    """FR6: three robots under 20 % and only two docks; the third waits on the semaphore until V()."""
     await sim.reset("warehouse_30x30", robots=4, seed=7, batteries={"R1": 18, "R2": 17, "R3": 16, "R4": 90}, play=False)
 
 
 async def robot_failure(sim: Simulation) -> None:
+    """FR8 / NFR17: kill R3's process mid-task; OFFLINE within 3 s; its task is requeued and re-assigned."""
     await sim.reset("warehouse_30x30", robots=4, seed=7, play=False)
     for i in range(4):
         sim.at(1, order(sim, 2 + 3 * i, urgency="same_day" if i % 2 else "routine"))
@@ -89,6 +101,7 @@ async def robot_failure(sim: Simulation) -> None:
 
 
 async def unreachable(sim: Simulation) -> None:
+    """A bin whose aisle is walled in: E2 reports 'unreachable' and the task stays queued."""
     await sim.reset("walled_10x10", robots=2, seed=7, play=False)
     row = await sim.db.fetchone(
         """SELECT i.product_id, i.bin_id FROM inventory i JOIN bins b USING (bin_id)
@@ -99,18 +112,21 @@ async def unreachable(sim: Simulation) -> None:
 
 
 async def astar_vs_cas(sim: Simulation) -> None:
+    """NFR6 / NFR10: the same orders planned with plain A* (conflicts flagged red). Switch to CA* to see 0."""
     await sim.reset("warehouse_30x30", robots=6, seed=7, strategy="astar", play=False)
     for i in range(10):
         sim.at(1 + i, order(sim, 1 + (i * 3) % 20, urgency="same_day" if i % 3 == 0 else "routine"))
 
 
 async def congested(sim: Simulation) -> None:
+    """Eight robots in narrow aisles: many WAITs, zero collisions."""
     await sim.reset("warehouse_30x30", robots=8, seed=7, play=False)
     for i in range(16):
         sim.at(1 + i, order(sim, 1 + (i * 5) % 20, urgency="same_day" if i % 4 == 0 else "routine", customer=1 + i % 3))
 
 
 async def seeded_random(sim: Simulation, seed: int = 42) -> None:
+    """Random orders from a seed shown in the UI: the same seed always replays the same run."""
     import random
 
     await sim.reset("warehouse_30x30", robots=5, seed=seed, play=False)

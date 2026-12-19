@@ -1,3 +1,9 @@
+"""FastAPI application: REST (/api, docs at /docs), WebSocket (/ws), and the lifespan
+that starts the simulation clock, the TCP fleet server, the dispatcher and the DB listener.
+
+Run:  python -m app          (Windows-safe event loop; see app/aio.py)
+"""
+
 from __future__ import annotations
 
 from contextlib import asynccontextmanager

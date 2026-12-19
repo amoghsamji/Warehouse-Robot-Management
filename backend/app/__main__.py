@@ -1,3 +1,5 @@
+"""python -m app  ->  API on http://127.0.0.1:8000 (docs at /docs)."""
+
 from __future__ import annotations
 
 import os

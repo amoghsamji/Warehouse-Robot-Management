@@ -1,3 +1,9 @@
+"""Event-loop choice shared by the server, robot processes and tests.
+
+psycopg's async mode cannot run on Windows' default ProactorEventLoop, so on
+Windows everything runs on a SelectorEventLoop (sockets work the same).
+"""
+
 from __future__ import annotations
 
 import asyncio

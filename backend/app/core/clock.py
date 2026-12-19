@@ -1,3 +1,10 @@
+"""Discrete simulation clock: tick t = 0, 1, 2, ... (default 500 ms per tick).
+
+Design decision: the server owns time. Cooperative A* reasons about (cell, t), so
+robots move only when the clock ticks; pause and single-step make the algorithm
+explainable live on a projector.
+"""
+
 from __future__ import annotations
 
 import asyncio
@@ -14,7 +21,7 @@ class SimClock:
         self.running = False
         self._on_tick = on_tick
         self._task: asyncio.Task | None = None
-        self._lock = asyncio.Lock()
+        self._lock = asyncio.Lock()  # a manual step and the loop never run a tick concurrently
 
     @property
     def interval_s(self) -> float:
@@ -25,6 +32,7 @@ class SimClock:
             self._task = asyncio.create_task(self._loop(), name="sim-clock")
 
     async def stop_loop(self) -> None:
+        """Stop between ticks, never in the middle of one (a half-run tick could leave a DB call cut off)."""
         if self._task:
             async with self._lock:
                 self._task.cancel()
@@ -47,6 +55,7 @@ class SimClock:
                 await asyncio.sleep(0.05)
 
     async def step(self) -> int:
+        """Advance exactly one tick and run the whole engine pipeline for it."""
         async with self._lock:
             self.t += 1
             await self._on_tick(self.t)
