@@ -1,9 +1,3 @@
-"""Typed models shared by all engines.
-
-Dataclasses hold live in-memory state; Pydantic models validate what comes in
-over REST (FR30, NFR20: invalid input -> 422 naming the bad field).
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -13,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Cell = tuple[int, int]  # (row, col) everywhere
+Cell = tuple[int, int]
 
 
 class RobotState(StrEnum):
@@ -54,23 +48,22 @@ class Robot:
     online: bool = False
     paused: bool = False
     task_id: int | None = None
-    mission: str = "idle"  # idle | to_bin | picking | to_pack | to_dock | charging | to_home | yield
+    mission: str = "idle"
     goal: Cell | None = None
-    path: list[tuple[int, Cell]] = field(default_factory=list)  # timed path [(t, cell)]
-    task_started: float | None = None  # wait-die timestamp (seconds); kept across a wait-die restart
-    urgent: bool = False  # serving a same-day order: plans first (mitigates CA* incompleteness)
-    resume: tuple[Cell, str] | None = None  # (goal, mission) to return to after a wait-die yield
-    last_plan: dict | None = None  # the PlanResult shown in the UI (cost, expanded, waits, why)
+    path: list[tuple[int, Cell]] = field(default_factory=list)
+    task_started: float | None = None
+    urgent: bool = False
+    resume: tuple[Cell, str] | None = None
+    last_plan: dict | None = None
     last_heartbeat: float = 0.0
     wait_reason: str | None = None
-    waiting_for: str | None = None  # wait-for graph edge (out-degree <= 1)
+    waiting_for: str | None = None
     dock_id: str | None = None
     picks: int = 0
     busy_ticks: int = 0
     pick_progress: float = 0.0
 
     def planned_cell(self, t: int) -> Cell:
-        """Where the timed path says the robot should be at tick t (it stays put after the last step)."""
         last = self.cell
         for tt, c in self.path:
             if tt > t:
@@ -93,23 +86,21 @@ class Robot:
 
 @dataclass
 class Task:
-    """One pick task (an order is split into one task per zone group, FR5)."""
-
     id: int
     order_id: int
     product_id: int
     bin_id: str
     qty: int
     zone: str
-    key: tuple[float, float, int]  # (score, deadline, seq), the heap key (FR1-FR3)
+    key: tuple[float, float, int]
     status: TaskStatus = TaskStatus.QUEUED
     robot_id: str | None = None
     urgency: str = "routine"
-    created_at: float = 0.0  # monotonic seconds, for aging
+    created_at: float = 0.0
     attempts: int = 0
     retry_after_tick: int = 0
     picked_at_tick: int | None = None
-    access: Cell = (0, 0)  # the aisle cell in front of the bin
+    access: Cell = (0, 0)
     product_name: str = ""
     assigned_at: float | None = None
 
@@ -124,9 +115,6 @@ class Order:
     task_ids: list[int] = field(default_factory=list)
     created_at: float = 0.0
     timeline: list[dict] = field(default_factory=list)
-
-
-# ---------- REST input models (Pydantic) ----------
 
 
 class OrderItemIn(BaseModel):

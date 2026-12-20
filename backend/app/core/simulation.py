@@ -1,14 +1,3 @@
-"""The simulation: wires E1-E4 together and runs one tick through every engine.
-
-One tick t:
-  1. E4  sends {"type":"tick","t":t} to every robot process and collects telemetry;
-  2. E2  after_moves(t): frees past bookings, verifies positions (collision checker),
-         replans off-plan robots, retries waiting robots, breaks deadlocks;
-  3. E1  on_tick(t): arrivals -> E3 pick transactions, pack, charge, aging, wake-ups;
-  4. E2  pre_tick(t): safety interlock for the move into t+1;
-  5. E4  pushes the new state to every browser over the WebSocket.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -49,7 +38,7 @@ class Simulation:
         self.router = FleetRouter(self.grid, self.robots, settings.planner, settings.park_horizon, self._send_path)
         self.dispatcher = Dispatcher(self)
         self.scenario: dict | None = None
-        self.scheduled: list[tuple[int, Callable[[], Awaitable[None]]]] = []  # scenario actions at given ticks
+        self.scheduled: list[tuple[int, Callable[[], Awaitable[None]]]] = []
         self._offline_since: dict[str, float] = {}
         self.started_at = time.time()
         self.analysis = Analysis(self)
@@ -57,8 +46,6 @@ class Simulation:
     @property
     def t(self) -> int:
         return self.clock.t
-
-    # ---------- start / stop / reset ----------
 
     async def start(self) -> None:
         await self.db.rebuild(self.grid, settings.seed)
@@ -87,7 +74,6 @@ class Simulation:
     async def reset(self, layout: str | None = None, robots: int | None = None, seed: int | None = None,
                     strategy: str | None = None, batteries: dict[str, float] | None = None,
                     positions: dict[str, tuple[int, int]] | None = None, play: bool = True) -> None:
-        """Deterministic reset (scenarios): same layout + seed => the same warehouse."""
         self.clock.pause()
         await self.clock.stop_loop()
         await self.dispatcher.stop()
@@ -98,7 +84,6 @@ class Simulation:
             self.hb.forget(rid)
         self.robots.clear()
         self.grid = Grid.load(layout or settings.layout)
-        # A reset restores the configured planner (Cooperative A*): a plain-A* demo never leaks into the next scenario.
         self.router = FleetRouter(self.grid, self.robots, strategy or settings.planner, settings.park_horizon, self._send_path)
         self.clock.reset()
         bus.tick = 0
@@ -114,8 +99,6 @@ class Simulation:
         bus.push("snapshot", state=self.snapshot())
         if play:
             self.clock.play()
-
-    # ---------- fleet (E4) ----------
 
     async def spawn_fleet(self, n: int, batteries: dict[str, float] | None = None,
                           positions: dict[str, tuple[int, int]] | None = None, seed: int | None = None) -> None:
@@ -141,7 +124,6 @@ class Simulation:
             await asyncio.sleep(0.05)
 
     async def set_fleet_size(self, n: int) -> list[str]:
-        """Grow by spawning processes; shrink by retiring the highest-numbered idle robots."""
         n = max(3, min(MAX_ROBOTS, n))
         homes = self.grid.home_cells(MAX_ROBOTS)
         changed = []
@@ -208,8 +190,6 @@ class Simulation:
             bus.emit("E4", "online", f"{rid} heartbeats resumed → back ONLINE", robot=rid)
             await self.dispatcher.on_robot_online(r, self.t)
 
-    # ---------- operator actions ----------
-
     def pause_robot(self, rid: str, on: bool) -> None:
         r = self.robots[rid]
         r.paused = on
@@ -225,14 +205,12 @@ class Simulation:
                 self.router.plan(rid, r.goal, self.t, r.mission)
             elif r.mission == "idle":
                 r.state = RobotState.IDLE
-            asyncio.get_running_loop().create_task(self.dispatcher._notify())  # producer: a robot became free
+            asyncio.get_running_loop().create_task(self.dispatcher._notify())
 
     def at(self, t: int, fn: Callable[[], Awaitable[None]]) -> None:
-        """Schedule a scenario action for tick t."""
         self.scheduled.append((t, fn))
 
     def drive(self, rid: str, goal: tuple[int, int], urgent: bool = False) -> None:
-        """Scenario helper: send a robot to a cell with no order attached (crossing, head-on, deadlock demos)."""
         r = self.robots[rid]
         r.urgent, r.task_started = urgent, time.time()
         self.router.plan(rid, goal, self.t, "demo")
@@ -247,8 +225,6 @@ class Simulation:
         r = self.robots[rid]
         if not self.supervisor.alive(rid):
             self.supervisor.spawn(rid, r.cell, r.battery)
-
-    # ---------- the tick ----------
 
     async def on_tick(self, t: int) -> None:
         bus.tick = t
