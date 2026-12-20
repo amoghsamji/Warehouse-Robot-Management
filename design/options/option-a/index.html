@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Option A · Digital Twin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/ui.css">
+<style>
+  :root {
+    --bg: #070b14; --panel: rgba(17, 24, 39, .92); --panel-2: rgba(30, 41, 59, .7); --glass: rgba(15, 23, 42, .62);
+    --text: #e5e7eb; --muted: #94a3b8; --line: rgba(148, 163, 184, .18); --accent: #e2b04a; --accent-ink: #1a1405;
+    --bin-ok: #2dd4bf; --bin-low: #f59e0b; --radius: 16px; --rack-beam: #f97316;
+    --plan-floor: #0f172a; --plan-rack: #1e293b; --plan-text: #cbd5e1;
+  }
+  body { overflow: hidden; background: radial-gradient(ellipse at 50% 20%, #13203a 0%, #070b14 70%); }
+  #stage, #plan { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #plan { display: none; padding: 70px 400px 40px 300px; }
+  body.mode-plan #plan { display: block; } body.mode-plan #stage, body.mode-plan #labels { display: none; }
+  header.top { position: fixed; top: 0; left: 0; right: 0; height: 56px; display: flex; align-items: center; gap: 16px; padding: 0 16px; z-index: 20;
+    background: linear-gradient(#070b14ee, #070b1400); }
+  .brand { display: flex; flex-direction: column; line-height: 1.1; }
+  .brand b { font-family: Fraunces, Georgia, serif; font-size: 18px; letter-spacing: .01em; }
+  .brand small { font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); }
+  header .spotlight { margin: 0 auto; }
+  .left { position: fixed; top: 70px; left: 16px; width: 268px; display: flex; flex-direction: column; gap: 10px; z-index: 10; max-height: calc(100vh - 130px); }
+  .card { padding: 12px 14px; }
+  .title-card small { font-size: 10px; letter-spacing: .2em; color: var(--accent); text-transform: uppercase; }
+  .title-card h1 { font-family: Fraunces, Georgia, serif; font-weight: 600; font-size: 24px; margin: 2px 0 0; }
+  .zones { display: flex; flex-wrap: wrap; gap: 6px; }
+  .zones button { border: 1px solid var(--line); background: var(--panel-2); border-radius: 99px; padding: 6px 12px; font-size: 12px; font-weight: 500; }
+  .zones button.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .scrub { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
+  .scrub input { flex: 1; accent-color: #38bdf8; }
+  .scrub code { color: #38bdf8; min-width: 62px; }
+  .scrub button { border: 1px solid var(--line); background: var(--panel-2); border-radius: 99px; font-size: 11px; padding: 2px 8px; }
+  .livecard { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+  .tabs button { border: 0; background: transparent; color: var(--muted); padding: 4px 8px; border-radius: 8px; font-weight: 600; font-size: 12px; }
+  .tabs button.on { background: var(--panel-2); color: var(--text); }
+  .livecard .pane { overflow: auto; min-height: 0; flex: 1; }
+  .livecard .pipeline { margin-bottom: 8px; justify-content: space-between; }
+  .livecard .stage { min-width: 0; }
+  .livecard .arrow { display: none; }
+  .right { position: fixed; top: 70px; right: 16px; width: 372px; max-height: calc(100vh - 130px); overflow: auto; z-index: 10; padding: 14px 16px; }
+  .right .close { float: right; border: 0; background: transparent; color: var(--muted); font-size: 18px; }
+  .rackgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .rackgrid button { text-align: left; border: 1px solid var(--line); background: var(--panel-2); border-radius: 12px; padding: 10px 12px; }
+  .rackgrid b { font-family: Fraunces, Georgia, serif; font-size: 18px; display: block; }
+  .rackgrid small { font-size: 11px; }
+  .rackgrid .lowdot { color: var(--bin-low); font-size: 11px; }
+  .hintbar { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 10; padding: 8px 16px; border-radius: 99px; font-size: 12px; color: #cbd5e1; white-space: nowrap; }
+  .hintbar kbd { font: 11px ui-monospace, Consolas, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+  #labels { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  .lbl { position: absolute; transform: translate(-50%, -100%); pointer-events: auto; cursor: pointer; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
+  .lbl.rack { background: var(--accent); color: var(--accent-ink); box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+  .lbl.rack.low::after { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ef4444; margin-left: 5px; vertical-align: 1px; box-shadow: 0 0 0 2px #fff6; }
+  .lbl.rack.dim { opacity: .25; }
+  .lbl.robot { background: rgba(2, 6, 23, .85); color: #fff; border: 2px solid var(--c); font-size: 10.5px; }
+  .lbl.robot em { font-style: normal; font-weight: 500; color: #cbd5e1; margin-left: 4px; }
+  #tour { position: fixed; left: 50%; bottom: 60px; transform: translateX(-50%); width: 520px; z-index: 25; }
+  #ridehud { position: fixed; left: 16px; bottom: 16px; z-index: 12; display: none; gap: 10px; }
+  body.riding #ridehud { display: flex; } body.riding .left, body.riding .legendbar, body.riding .hintbar { display: none; }
+  #minimap { width: 260px; height: 160px; border-radius: 14px; border: 1px solid var(--line); background: var(--plan-floor); }
+  .ridecard { width: 300px; padding: 12px 14px; }
+  .ridecard h3 { margin: 0 0 4px; font-size: 15px; }
+  .compass { font: 600 11px ui-monospace, Consolas, monospace; color: #38bdf8; }
+  .legendbar { position: fixed; bottom: 56px; left: 50%; transform: translateX(-50%); padding: 6px 12px; z-index: 9; }
+
+  header .spot { cursor: pointer; }
+  header .spot[data-e="E4"] { cursor: default; }
+  .netpill { font: 11px ui-monospace, Consolas, monospace; color: #86efac; border: 1px solid rgba(134,239,172,.3); border-radius: 99px; padding: 3px 9px; white-space: nowrap; }
+  .lensbtns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+  .lensbtns button { border: 1px solid var(--line); background: var(--panel-2); border-radius: 10px; padding: 6px 4px; font-size: 11px; line-height: 1.2; }
+  .lensbtns button b { display: block; color: var(--c); font-size: 13px; }
+  .drawer { position: fixed; left: 12px; right: 12px; bottom: 12px; height: 47vh; z-index: 22; display: flex; flex-direction: column; padding: 0; overflow: hidden; background: rgba(9, 14, 26, .94); }
+  body.drawer-open .left { max-height: calc(53vh - 90px); }
+  body.drawer-open .livecard { display: none; }
+  body.drawer-open .right { max-height: calc(53vh - 90px); }
+  body.drawer-open .hintbar, body.drawer-open .legendbar, body.drawer-open .option-badge { display: none; }
+  .lens-tabs { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  .lens-tabs button[data-l] { border: 1px solid transparent; background: transparent; border-radius: 10px; padding: 5px 12px; color: var(--muted); font-size: 12.5px; }
+  .lens-tabs button[data-l] b { color: var(--c); margin-right: 4px; }
+  .lens-tabs button[data-l] small { margin-left: 4px; }
+  .lens-tabs button.on { background: var(--panel-2); color: var(--text); border-color: var(--c); }
+  .lens-note { margin-left: auto; font-size: 11px; color: var(--muted); }
+  .lens-close { border: 0; background: transparent; color: var(--muted); font-size: 20px; padding: 0 8px; }
+  .lens-body { flex: 1; min-height: 0; overflow: hidden; padding: 10px 12px; }
+  .lens-grid { display: grid; gap: 12px; height: 100%; min-height: 0; }
+  .lens-grid.e1 { grid-template-columns: 1.15fr 1fr .95fr; }
+  .lens-grid.e2 { grid-template-columns: 1.7fr 1fr; }
+  .lens-grid.e3 { grid-template-columns: 1.35fr 1fr .8fr; }
+  .lens-grid section { min-height: 0; overflow: auto; border-right: 1px solid var(--line); padding-right: 12px; }
+  .lens-grid section:last-child { border-right: 0; padding-right: 0; }
+  .lens-body h4 { margin: 0 0 6px; font-size: 12.5px; } .lens-body h4 small { font-weight: 400; margin-left: 6px; }
+  .where { margin-top: 8px; border: 1px dashed rgba(226,176,74,.45); border-radius: 10px; padding: 6px 9px; font-size: 11px; }
+  .where b { color: var(--accent); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
+  .where div { display: flex; flex-direction: column; margin-top: 3px; } .where code { color: #fde68a; } .where span { color: var(--muted); }
+  .heap { width: 100%; max-height: 200px; }
+  .heap line { stroke: #475569; stroke-width: 1.5; }
+  .heap .hn rect { fill: #1e293b; stroke: #64748b; }
+  .heap .hn.same_day rect { stroke: #f87171; } .heap .hn.root rect { fill: #3b2f10; stroke: var(--accent); stroke-width: 2; }
+  .heap text { fill: #e5e7eb; font: 600 11px Inter, sans-serif; text-anchor: middle; } .heap text.k { fill: #94a3b8; font: 9.5px ui-monospace, Consolas, monospace; }
+  .arr { display: flex; flex-wrap: wrap; gap: 3px; font: 10.5px ui-monospace, Consolas, monospace; margin: 4px 0; }
+  .arr span { border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; } .arr .same_day { border-color: #f87171; }
+  .formula { font: 11px ui-monospace, Consolas, monospace; color: #fde68a; margin: 0 0 6px; }
+  .mt { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .mt th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--line); padding: 3px 4px; }
+  .mt td { padding: 4px; border-bottom: 1px dashed var(--line); }
+  .mt tr.chosen td { background: rgba(226,176,74,.14); color: #fde68a; font-weight: 600; } .mt tr.out td { opacity: .5; }
+  .mt.small { font-size: 11px; margin-top: 8px; }
+  .mt a, .gantt a, .lens-body a { color: inherit; cursor: pointer; text-decoration: underline dotted; }
+  .aging { width: 100%; height: 120px; } .aging polyline { fill: none; stroke-width: 2; } .aging .routine { stroke: #94a3b8; } .aging .same_day { stroke: #f87171; }
+  .aging .zero { stroke: #475569; stroke-dasharray: 3 3; } .aging text { fill: #64748b; font: 9px ui-monospace, Consolas, monospace; } .aging .lab { fill: #cbd5e1; }
+  .docks { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .dock { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; font-size: 11px; color: var(--muted); display: flex; flex-direction: column; } .dock b { color: #86efac; }
+  .dock.busy { border-color: #22c55e; } .dock.busy b { color: #fff; } .dockq { font-size: 11px; color: #c084fc; }
+  .pc { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted); margin-top: 6px; } .pc b { color: var(--text); }
+  .subtabs { display: flex; gap: 4px; margin-bottom: 8px; align-items: center; }
+  .subtabs button { border: 1px solid var(--line); background: transparent; border-radius: 99px; padding: 3px 11px; font-size: 11.5px; color: var(--muted); }
+  .subtabs button.on { background: var(--panel-2); color: var(--text); border-color: #c084fc; }
+  .subtabs .live { margin-left: auto; font-size: 11px; color: #86efac; }
+  .e2wrap { display: flex; flex-direction: column; height: 100%; min-height: 0; } #e2body { flex: 1; min-height: 0; }
+  .gantt-wrap { overflow: auto; }
+  .gantt { border-collapse: separate; border-spacing: 2px; font: 9.5px ui-monospace, Consolas, monospace; }
+  .gantt th { color: var(--muted); font-weight: 500; padding: 1px 2px; text-align: center; } .gantt th.now { color: var(--accent); }
+  .gantt tr th:first-child { text-align: left; font: 600 11.5px Inter, sans-serif; color: var(--text); padding-right: 6px; white-space: nowrap; }
+  .gantt td { width: 34px; height: 24px; text-align: center; border-radius: 4px; color: #e5e7eb; background: rgba(255,255,255,.03); }
+  .gantt td.past { background: color-mix(in srgb, var(--c) 45%, transparent); }
+  .gantt td.plan { background: color-mix(in srgb, var(--c) 18%, transparent); outline: 1px dashed color-mix(in srgb, var(--c) 70%, transparent); outline-offset: -1px; }
+  .gantt td.wait { background: repeating-linear-gradient(45deg, #7e22ce 0 4px, #a855f7 4px 8px); font-weight: 700; }
+  .gantt td.park { background: color-mix(in srgb, var(--c) 10%, transparent); color: var(--muted); }
+  .gantt td.now { box-shadow: 0 0 0 2px var(--accent); }
+  .glegend { display: flex; gap: 12px; font-size: 11px; color: var(--muted); margin-top: 6px; } .glegend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .glegend .past { background: #38bdf8aa; } .glegend .plan { outline: 1px dashed #38bdf8; } .glegend .wait { background: #a855f7; } .glegend .park { background: #38bdf822; }
+  .check { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 12px; } .check p { margin: 0 0 4px; }
+  .check ol { margin: 0; padding-left: 18px; } .check .bad { color: #fca5a5; } .check .ok { color: #86efac; } .check .pick { color: #d8b4fe; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 6px 0; }
+  .lens-grid.e3 .kpis { grid-template-columns: repeat(3, 1fr); }
+  .kpis div { border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; display: flex; flex-direction: column; } .kpis b { font-size: 17px; } .kpis span { font-size: 10.5px; color: var(--muted); }
+  .kpis .good b { color: #86efac; }
+  .lab { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+  .labbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; margin-bottom: 8px; }
+  .labbar button { border: 1px solid var(--line); background: var(--panel-2); border-radius: 99px; padding: 3px 10px; font-size: 11.5px; }
+  .labbar button[data-src] { border-color: var(--c, var(--line)); }
+  .labbar .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+  .labbar label { display: flex; gap: 4px; align-items: center; color: var(--muted); } .labbar input { width: 90px; }
+  .labgrid { display: grid; grid-template-columns: repeat(4, 1fr) 260px; gap: 10px; min-height: 0; flex: 1; overflow: auto; }
+  .labgrid figure { margin: 0; } .labgrid canvas { width: 100%; display: block; border-radius: 8px; border: 1px solid var(--line); cursor: crosshair; }
+  .labgrid figcaption { font-size: 11.5px; margin-top: 4px; } .labgrid figcaption small { font-size: 10.5px; }
+  .labgrid figure.done .len { color: #facc15; font-weight: 600; }
+  .labgrid aside { overflow: auto; } .bar { display: grid; grid-template-columns: 96px 1fr 34px; gap: 6px; align-items: center; font-size: 11px; margin: 2px 0; }
+  .bar i { height: 8px; border-radius: 4px; background: #38bdf8; display: block; } .bar.len i { background: #facc15; } .bar b { text-align: right; }
+  .verdict { font-size: 12px; margin: 8px 0 0; color: #e5e7eb; } .verdict b { color: #facc15; }
+  .sql { display: block; font-size: 10.5px; color: #fde68a; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dbwrap { overflow: auto; max-height: calc(47vh - 120px); border: 1px solid var(--line); border-radius: 8px; }
+  .db { width: 100%; border-collapse: collapse; font: 11px ui-monospace, Consolas, monospace; }
+  .db th { position: sticky; top: 0; background: #111a2b; color: var(--muted); font-weight: 500; text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  .db td { padding: 3px 6px; border-bottom: 1px solid rgba(148,163,184,.08); white-space: nowrap; }
+  .db tr[data-bin] { cursor: pointer; } .db tr:hover td { background: rgba(255,255,255,.04); }
+  .db tr.flash td { animation: rowflash 1.6s; } @keyframes rowflash { 0% { background: rgba(250,204,21,.45); } }
+  .db tr.locked td { background: color-mix(in srgb, var(--c) 16%, transparent); } .db tr.locked td:last-child { color: #fff; font-weight: 700; }
+  .db tr.low td:nth-child(4) { color: var(--bin-low); font-weight: 700; }
+  .txn { margin: 0 0 6px; padding-left: 20px; font-size: 11px; } .txn li { color: var(--muted); margin: 3px 0; } .txn code { color: inherit; font-size: 10.5px; }
+  .txn li.done { color: #86efac; } .txn li.done::marker { content: ''; }
+  .txn li.now { color: #fff; } .txn li.now code { background: color-mix(in srgb, var(--c) 30%, transparent); border-radius: 4px; padding: 1px 4px; }
+  .lockline { font-size: 11.5px; margin: 4px 0; color: #fde68a; }
+  .stock { display: flex; flex-direction: column; gap: 3px; }
+  .srow { display: grid; grid-template-columns: 104px 1fr 30px; gap: 6px; align-items: center; font-size: 11px; }
+  .srow span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .srow b { text-align: right; }
+  .srow i { position: relative; height: 8px; background: rgba(255,255,255,.06); border-radius: 4px; } .srow em { display: block; height: 100%; border-radius: 4px; background: var(--bin-ok); }
+  .srow u { position: absolute; top: -2px; width: 2px; height: 12px; background: #f8fafc; } .srow.low em { background: var(--bin-low); } .srow.low span { color: var(--bin-low); }
+  .alert { font-size: 11.5px; margin: 3px 0; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<canvas id="plan"></canvas>
+<div id="labels"></div>
+
+<header class="top">
+  <div class="brand"><small>Team 02 · KLE Tech</small><b>Warehouse Twin</b></div>
+  <div id="spot"></div>
+  <span class="netpill" id="net" title="E4: WebSocket to the browser, TCP :9000 to robot processes">WS live · TCP 4/4</span>
+  <div id="controls"></div>
+</header>
+
+<aside class="left">
+  <div class="card glass title-card">
+    <small>Interactive 3D</small><h1>Live warehouse</h1>
+    <div class="zones" id="zones" style="margin-top:10px"></div>
+  </div>
+  <div class="card glass">
+    <div class="row">
+      <div class="seg" id="mode"><button data-m="3d" class="on">3D</button><button data-m="plan">2D plan</button></div>
+      <button class="toggle" id="xray">X-ray</button>
+      <button class="toggle" id="heat">Reservations</button>
+    </div>
+    <div class="scrub" style="padding:8px 0 0"><span title="Time scrubber">Time</span><input id="scrub" type="range" min="0" max="0" value="0"><code id="scrubLbl">LIVE</code><button id="live">Live</button></div>
+    <button class="primary" id="tourBtn" style="width:100%;margin-top:8px">Guided tour: follow one order</button>
+    <div class="lensbtns" id="lensbtns">
+      <button data-l="E1" style="--c:#60a5fa"><b>E1</b>How dispatch works</button>
+      <button data-l="E2" style="--c:#c084fc"><b>E2</b>How paths are planned</button>
+      <button data-l="E3" style="--c:#fbbf24"><b>E3</b>Live database</button>
+    </div>
+  </div>
+  <div class="card glass livecard">
+    <div id="pipe"></div>
+    <div class="tabs"><button data-t="queue" class="on">Queue (heap)</button><button data-t="log">Event log</button></div>
+    <div class="pane" id="queuePane"></div>
+    <div class="pane" id="logPane" hidden></div>
+  </div>
+</aside>
+
+<aside class="right glass" id="right"></aside>
+<div class="legendbar glass" id="legend"></div>
+<div class="hintbar glass" id="hint">Drag to rotate · scroll to zoom · click a rack to open it · click a robot to follow it · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> how E1 / E2 / E3 work · <kbd>P</kbd> 2D plan · <kbd>X</kbd> X-ray · <kbd>Space</kbd> pause</div>
+<div id="tour" class="glass" hidden></div>
+<section id="drawer" class="drawer glass" hidden></section>
+<div id="ridehud"><canvas id="minimap"></canvas><div class="ridecard glass" id="ridecard"></div></div>
+<div class="option-badge">Option A · Digital Twin · <a href="../option-b/">B</a> · <a href="../option-c/">C</a></div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createSim, STATE_COLORS } from '../shared/sim.js';
+import { mountSpotlight, mountEventLog, mountQueue, mountPipeline, mountRobotList, mountLegend, mountControls, renderRackPanel, renderRobotPanel, startTour, binClass } from '../shared/ui.js';
+import { createPlan2D } from '../shared/plan2d.js';
+import { mountLenses } from './lenses.js';
+
+const sim = createSim({ seed: 7, robots: 4 });
+const L = sim.layout;
+const $ = s => document.querySelector(s);
+
+mountSpotlight($('#spot'), sim);
+mountControls($('#controls'), sim);
+mountPipeline($('#pipe'), sim);
+mountQueue($('#queuePane'), sim, { onOrder: id => { const o = sim.orderById(id); if (o.robotId) selectRobot(o.robotId); } });
+mountEventLog($('#logPane'), sim);
+mountLegend($('#legend'));
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  $('#queuePane').hidden = b.dataset.t !== 'queue'; $('#logPane').hidden = b.dataset.t !== 'log';
+});
+
+const canvas = $('#stage');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x070b14, 40, 80);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.47; controls.minDistance = 4; controls.maxDistance = 60;
+const HOME = { pos: new THREE.Vector3(0, 22, 24), target: new THREE.Vector3(0, 0, 0.5) };
+camera.position.copy(HOME.pos); controls.target.copy(HOME.target);
+
+scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x1a1f2e, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-10, 20, 8); scene.add(sun);
+
+const X = c => c + 0.5 - L.W / 2, Z = r => r + 0.5 - L.H / 2;
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(L.W + 2, L.H + 2), new THREE.MeshStandardMaterial({ color: 0x1b2333, roughness: .95 }));
+floor.rotation.x = -Math.PI / 2; floor.position.y = -0.01; scene.add(floor);
+const gridPts = [];
+for (let r = 0; r <= L.H; r++) gridPts.push(-L.W / 2, 0, r - L.H / 2, L.W / 2, 0, r - L.H / 2);
+for (let c = 0; c <= L.W; c++) gridPts.push(c - L.W / 2, 0, -L.H / 2, c - L.W / 2, 0, L.H / 2);
+const gridGeo = new THREE.BufferGeometry(); gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(gridPts, 3));
+scene.add(new THREE.LineSegments(gridGeo, new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: .35 })));
+const pad = (r0, r1, c0, c1, color, op = .35) => {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(c1 - c0 + 1, r1 - r0 + 1), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op }));
+  m.rotation.x = -Math.PI / 2; m.position.set(X((c0 + c1) / 2), 0.005, Z((r0 + r1) / 2)); scene.add(m); return m;
+};
+pad(L.receiving.r, L.receiving.r, L.receiving.c0, L.receiving.c1, 0x38bdf8);
+pad(L.pack.r, L.pack.r + 1, L.pack.c0, L.pack.c1, 0xf472b6);
+L.docks.forEach(d => pad(d.r, d.r, d.c, d.c, 0x22c55e, .6));
+const bench = new THREE.Mesh(new THREE.BoxGeometry(L.pack.c1 - L.pack.c0 + 1, 0.8, 0.8), new THREE.MeshStandardMaterial({ color: 0x9d4b73 }));
+bench.position.set(X((L.pack.c0 + L.pack.c1) / 2), 0.4, Z(L.pack.r + 1)); scene.add(bench);
+const wallMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, transparent: true, opacity: .14 });
+[[L.W + 2, 0, -L.H / 2 - 1], [L.W + 2, 0, L.H / 2 + 1]].forEach(([w, x, z]) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.6, .15), wallMat); m.position.set(x, .8, z); scene.add(m); });
+[[-L.W / 2 - 1], [L.W / 2 + 1]].forEach(([x]) => { const m = new THREE.Mesh(new THREE.BoxGeometry(.15, 1.6, L.H + 2), wallMat); m.position.set(x, .8, 0); scene.add(m); });
+
+const LEVEL_H = 0.55;
+const rackObjs = new Map();
+const hitBoxes = [];
+const toteGeo = new THREE.BoxGeometry(0.72, 0.34, 0.62);
+const dummy = new THREE.Object3D();
+const COLORS = { ok: new THREE.Color(0x2dd4bf), low: new THREE.Color(0xf59e0b), empty: new THREE.Color(0x334155) };
+for (const rack of L.racks) {
+  const g = new THREE.Group();
+  g.position.set(X(rack.c0 + 1.5), 0, Z(rack.row));
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0xf97316, metalness: .3, roughness: .5, transparent: true });
+  const shelfMat = new THREE.MeshStandardMaterial({ color: 0x64748b, transparent: true });
+  for (const dx of [-2, 2]) for (const dz of [-0.42, 0.42]) {
+    const up = new THREE.Mesh(new THREE.BoxGeometry(.07, LEVEL_H * 4 + .1, .07), frameMat); up.position.set(dx, (LEVEL_H * 4) / 2, dz); g.add(up);
+  }
+  for (let l = 0; l <= 4; l++) {
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(4, .04, .9), shelfMat); shelf.position.y = l * LEVEL_H + 0.02; g.add(shelf);
+    for (const dz of [-0.45, 0.45]) { const beam = new THREE.Mesh(new THREE.BoxGeometry(4, .06, .04), frameMat); beam.position.set(0, l * LEVEL_H + .03, dz); g.add(beam); }
+  }
+  const toteMat = new THREE.MeshStandardMaterial({ roughness: .6, transparent: true });
+  const totes = new THREE.InstancedMesh(toteGeo, toteMat, 16);
+  g.add(totes);
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(4, LEVEL_H * 4, 1), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.y = LEVEL_H * 2; hit.userData.rackId = rack.id; g.add(hit); hitBoxes.push(hit);
+  const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(4.15, LEVEL_H * 4 + .2, 1.05)), new THREE.LineBasicMaterial({ color: 0xe2b04a }));
+  outline.position.y = LEVEL_H * 2; outline.visible = false; g.add(outline);
+  scene.add(g);
+  rackObjs.set(rack.id, { rack, g, frameMat, shelfMat, toteMat, totes, outline, lift: 0, liftTarget: 0, fade: 1, fadeTarget: 1 });
+}
+function updateTotes() {
+  for (const { rack, totes } of rackObjs.values()) {
+    let i = 0;
+    for (const row of rack.bins) for (const b of row) {
+      const cls = binClass(b);
+      dummy.position.set(b.slot - 1.5, b.level * LEVEL_H + 0.21, 0);
+      const s = cls === 'empty' ? 0.001 : 1;
+      dummy.scale.set(s, s, s); dummy.updateMatrix();
+      totes.setMatrixAt(i, dummy.matrix);
+      const target = sim.binTargetedBy(b.id);
+      totes.setColorAt(i, target ? new THREE.Color(target.tint) : COLORS[cls]);
+      i++;
+    }
+    totes.instanceMatrix.needsUpdate = true; totes.instanceColor.needsUpdate = true;
+  }
+}
+updateTotes();
+
+const robotObjs = new Map();
+for (const r of sim.robots) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(.72, .26, .72), new THREE.MeshStandardMaterial({ color: r.tint, roughness: .4, metalness: .2 }));
+  body.position.y = .17; g.add(body);
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(.5, .05, .5), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: .8 }));
+  lamp.position.y = .32; g.add(lamp);
+  const mast = new THREE.Mesh(new THREE.BoxGeometry(.08, 1, .08), new THREE.MeshStandardMaterial({ color: 0xe5e7eb }));
+  mast.position.set(0, .8, .32); g.add(mast);
+  const fork = new THREE.Mesh(new THREE.BoxGeometry(.6, .04, .5), new THREE.MeshStandardMaterial({ color: 0xcbd5e1 }));
+  fork.position.set(0, .4, 0); g.add(fork);
+  const tote = new THREE.Mesh(toteGeo, new THREE.MeshStandardMaterial({ color: 0x2dd4bf })); tote.scale.setScalar(.85); tote.visible = false; g.add(tote);
+  scene.add(g);
+  const pathGeo = new THREE.BufferGeometry();
+  const line = new THREE.Line(pathGeo, new THREE.LineDashedMaterial({ color: r.tint, dashSize: .3, gapSize: .2, transparent: true, depthTest: false }));
+  line.renderOrder = 5; scene.add(line);
+  const goal = new THREE.Mesh(new THREE.RingGeometry(.22, .34, 24), new THREE.MeshBasicMaterial({ color: r.tint, side: THREE.DoubleSide, depthTest: false }));
+  goal.rotation.x = -Math.PI / 2; goal.renderOrder = 6; scene.add(goal);
+  robotObjs.set(r.id, { g, lamp, fork, tote, line, goal, heading: 0 });
+}
+function updatePaths() {
+  for (const r of sim.robots) {
+    const o = robotObjs.get(r.id);
+    const pts = [new THREE.Vector3(X(r.c), .04, Z(r.r)), ...r.path.map(p => new THREE.Vector3(X(p.c), .04, Z(p.r)))];
+    o.line.geometry.setFromPoints(pts); o.line.computeLineDistances();
+    o.line.visible = r.path.length > 0 && viewTick == null;
+    o.line.material.opacity = selRobot && selRobot !== r.id ? .2 : 1;
+    const g = r.path[r.path.length - 1];
+    o.goal.visible = !!g && viewTick == null; if (g) o.goal.position.set(X(g.c), .05, Z(g.r));
+  }
+}
+
+const labelsEl = $('#labels');
+const rackLabels = new Map(), robotLabels = new Map();
+for (const rack of L.racks) {
+  const d = document.createElement('div'); d.className = 'lbl rack'; d.textContent = rack.id; d.onclick = () => openRack(rack.id);
+  labelsEl.appendChild(d); rackLabels.set(rack.id, d);
+}
+for (const r of sim.robots) {
+  const d = document.createElement('div'); d.className = 'lbl robot'; d.style.setProperty('--c', r.tint); d.onclick = () => selectRobot(r.id);
+  labelsEl.appendChild(d); robotLabels.set(r.id, d);
+}
+const v = new THREE.Vector3();
+function place(el, x, y, z) {
+  v.set(x, y, z).project(camera);
+  const vis = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
+  el.style.display = vis ? '' : 'none';
+  if (vis) { el.style.left = `${(v.x + 1) / 2 * innerWidth}px`; el.style.top = `${(1 - v.y) / 2 * innerHeight}px`; }
+}
+
+let selRack = null, selRobot = null, selBin = null, zone = 'ALL', xray = false, riding = null, viewTick = null;
+const plan = createPlan2D($('#plan'), sim);
+const mini = createPlan2D($('#minimap'), sim);
+
+function setZone(z) {
+  zone = z;
+  document.querySelectorAll('#zones button').forEach(b => b.classList.toggle('on', b.dataset.z === z));
+  for (const o of rackObjs.values()) {
+    const inZone = z === 'ALL' || o.rack.zone === z;
+    o.liftTarget = z !== 'ALL' && inZone ? 0.5 : 0;
+    o.fadeTarget = inZone ? 1 : 0.12;
+  }
+  plan.state.highlightZone = z === 'ALL' || z.length > 1 ? null : z;
+  if (z === 'ALL') { fly(HOME.pos, HOME.target); if (!selRack && !selRobot) showHome(); }
+  else if (z === 'PACK') fly(new THREE.Vector3(X(15), 7, Z(L.pack.r) + 8), new THREE.Vector3(X(15), 0, Z(L.pack.r)));
+  else if (z === 'DOCK') fly(new THREE.Vector3(X(2), 6, Z(1) + 7), new THREE.Vector3(X(2), 0, Z(1)));
+  else {
+    const zz = L.zones.find(q => q.id === z);
+    const cx = X((zz.c0 + zz.c1) / 2), cz = Z((zz.r0 + zz.r1) / 2);
+    fly(new THREE.Vector3(cx + 6, 12, cz + 12), new THREE.Vector3(cx, 0.6, cz));
+    showChooseRack(z);
+  }
+}
+$('#zones').innerHTML = [['ALL', 'Whole warehouse'], ...L.zones.map(z => [z.id, z.name]), ['DOCK', 'Docks'], ['PACK', 'Pack & ship']]
+  .map(([id, n]) => `<button data-z="${id}" class="${id === 'ALL' ? 'on' : ''}">${n}</button>`).join('');
+$('#zones').onclick = e => { const z = e.target.dataset.z; if (z) { clearSel(); setZone(z); } };
+
+const right = $('#right');
+let robotListApi = null;
+function showHome() {
+  right.innerHTML = '<p class="section-title">Fleet · live</p><div id="rl"></div><p class="section-title" style="margin-top:14px">Low-stock alerts</p><div id="al"></div>';
+  robotListApi = mountRobotList($('#rl'), sim, { onSelect: selectRobot, selected: () => selRobot });
+  renderAlerts();
+}
+function renderAlerts() {
+  const el = $('#al'); if (!el) return;
+  el.innerHTML = sim.alerts.length ? sim.alerts.slice(0, 4).map(a => `<p style="margin:4px 0;font-size:12px">t${a.t} · ${a.msg}</p>`).join('') : '<p class="hint">None yet. A pick that drops a bin below its reorder level fires the trigger.</p>';
+}
+function showChooseRack(z) {
+  const racks = L.racks.filter(r => r.zone === z);
+  right.innerHTML = `<button class="close" data-x>×</button><small style="letter-spacing:.2em;color:var(--accent)">ZONE ${z}</small><h2 style="font-family:Fraunces,serif;margin:4px 0">Choose a rack</h2>
+    <p class="hint">Tap a rack in the model or pick one below.</p><div class="rackgrid">${racks.map(r => {
+      const bins = r.bins.flat(); const low = bins.filter(b => binClass(b) === 'low').length; const busy = bins.filter(b => sim.binTargetedBy(b.id)).length;
+      return `<button data-rack="${r.id}"><b>${r.id}</b><small>${bins.filter(b => b.product).length}/16 bins · ${bins.reduce((n, b) => n + b.qty, 0)} units</small><br>${low ? `<span class="lowdot">${low} low</span> ` : ''}${busy ? `<small>${busy} active pick</small>` : ''}</button>`;
+    }).join('')}</div>`;
+  right.onclick = e => { if (e.target.closest('[data-x]')) setZone('ALL'); const b = e.target.closest('[data-rack]'); if (b) openRack(b.dataset.rack); };
+}
+function openRack(id, binId = null) {
+  selRack = id; selBin = binId; selRobot = null; riding = null; document.body.classList.remove('riding');
+  for (const o of rackObjs.values()) { o.outline.visible = o.rack.id === id; o.fadeTarget = o.rack.id === id ? 1 : 0.18; o.liftTarget = o.rack.id === id ? 0.35 : 0; }
+  const rack = sim.rackById(id);
+  const fz = rack.face === 'N' ? -1 : 1;
+  fly(new THREE.Vector3(X(rack.c0 + 1.5) + 2.5, 4.2, Z(rack.row) + fz * 7.5), new THREE.Vector3(X(rack.c0 + 1.5), 1, Z(rack.row)));
+  plan.state.selRack = id; plan.state.selRobot = null;
+  renderRight();
+}
+function selectRobot(id) {
+  selRobot = id; selRack = null; selBin = null;
+  for (const o of rackObjs.values()) { o.outline.visible = false; o.fadeTarget = zone === 'ALL' || o.rack.zone === zone ? 1 : .12; o.liftTarget = 0; }
+  const r = sim.robotById(id);
+  fly(new THREE.Vector3(X(r.c) + 4, 9, Z(r.r) + 8), new THREE.Vector3(X(r.c), 0, Z(r.r)));
+  plan.state.selRobot = id; plan.state.selRack = null;
+  renderRight();
+}
+function clearSel() {
+  selRack = selRobot = selBin = null; riding = null; document.body.classList.remove('riding');
+  plan.state.selRack = plan.state.selRobot = null;
+  for (const o of rackObjs.values()) o.outline.visible = false;
+}
+function renderRight() {
+  if (selRack) {
+    right.innerHTML = '<button class="close" data-x>×</button><div id="rp"></div>';
+    renderRackPanel($('#rp'), sim, selRack, { selectedBin: selBin, onBin: b => { selBin = b; renderRight(); }, onRobot: selectRobot });
+    right.querySelector('[data-x]').onclick = () => { clearSel(); setZone(zone); };
+  } else if (selRobot) {
+    right.innerHTML = '<button class="close" data-x>×</button><div id="rp"></div>';
+    renderRobotPanel($('#rp'), sim, selRobot, { riding: !!riding, onRideAlong: toggleRide, onRack: openRack });
+    right.querySelector('[data-x]').onclick = () => { clearSel(); setZone(zone); };
+  }
+}
+function toggleRide(id) {
+  riding = riding ? null : id;
+  document.body.classList.toggle('riding', !!riding);
+  if (riding) { controls.enabled = false; mini.state.selRobot = id; renderRide(); } else { controls.enabled = true; selectRobot(id); }
+  renderRight();
+}
+function renderRide() {
+  if (!riding) return;
+  const r = sim.robotById(riding);
+  const t = r.task;
+  $('#ridecard').innerHTML = `<small class="compass">RIDING ${r.id} · cell (${r.r},${r.c}) · ${Math.round(r.battery)}%</small><h3>${t && t.productName ? `Fetching ${t.productName} ×${t.qty}` : r.state === 'CHARGING' ? 'Charging' : 'Idle'}</h3>
+    <p style="margin:0;font-size:12px;color:var(--muted)">${t && t.binId ? `Target ${t.binId} · ${t.phase === 'TO_PACK' ? 'carrying to pack station' : r.state === 'PICKING' ? `picking ${Math.round(t.pick * 100)}%` : `${t.done}/${t.planned} steps`}` : ''}</p>
+    <div class="progress"><i style="width:${t && t.planned ? Math.round(t.done / t.planned * 100) : 0}%"></i></div>
+    <p style="margin:6px 0 0;font-size:11px;color:var(--muted)">${r.lastWait ? `Last wait t${r.lastWait.t}: ${r.lastWait.reason}` : 'No waits yet'} · <kbd>Esc</kbd> to stop</p>`;
+}
+
+const ray = new THREE.Raycaster(); const mouse = new THREE.Vector2(); let downAt = null;
+canvas.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
+canvas.addEventListener('pointerup', e => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+  mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const robotHit = ray.intersectObjects([...robotObjs.values()].map(o => o.g), true)[0];
+  if (robotHit) { const id = [...robotObjs.entries()].find(([, o]) => o.g === robotHit.object.parent)?.[0]; if (id) return selectRobot(id); }
+  const hit = ray.intersectObjects(hitBoxes)[0];
+  if (hit) openRack(hit.object.userData.rackId);
+});
+$('#plan').addEventListener('click', e => { const h = plan.hitTest(e.clientX, e.clientY); if (!h) return; h.type === 'robot' ? selectRobot(h.id) : openRack(h.id); });
+
+function setMode(m) {
+  document.body.classList.toggle('mode-plan', m === 'plan');
+  document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  plan.resize();
+}
+$('#mode').onclick = e => e.target.dataset.m && setMode(e.target.dataset.m);
+function setXray(on) {
+  xray = on; $('#xray').classList.toggle('on', on);
+}
+$('#xray').onclick = () => setXray(!xray);
+$('#heat').onclick = () => { plan.state.heatmap = !plan.state.heatmap; $('#heat').classList.toggle('on', plan.state.heatmap); heatGroup.visible = plan.state.heatmap; };
+const heatGroup = new THREE.Group(); heatGroup.visible = false; scene.add(heatGroup);
+const heatGeo = new THREE.PlaneGeometry(.9, .9);
+function updateHeat() {
+  heatGroup.clear();
+  for (const r of sim.robots) r.path.slice(0, 12).forEach((p, i) => {
+    const m = new THREE.Mesh(heatGeo, new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: .5 - i * .035, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.set(X(p.c), .02 + i * .001, Z(p.r)); heatGroup.add(m);
+  });
+}
+const scrub = $('#scrub');
+scrub.oninput = () => {
+  const t = +scrub.value;
+  viewTick = t >= sim.t ? null : t;
+  plan.state.viewTick = viewTick;
+  $('#scrubLbl').textContent = viewTick == null ? 'LIVE' : `t = ${t}`;
+  if (viewTick != null) sim.pause();
+};
+$('#live').onclick = () => { viewTick = null; plan.state.viewTick = null; $('#scrubLbl').textContent = 'LIVE'; sim.play(); };
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (riding) toggleRide(riding); else { clearSel(); setZone('ALL'); } }
+  if (e.key === 'p' || e.key === 'P') setMode(document.body.classList.contains('mode-plan') ? '3d' : 'plan');
+  if (e.key === 'x' || e.key === 'X') setXray(!xray);
+});
+
+$('#tourBtn').onclick = () => startTour(sim, $('#tour'), {
+  overview: () => { clearSel(); setMode('3d'); setZone('ALL'); },
+  queue: () => { document.querySelector('.tabs button[data-t="queue"]').click(); },
+  robot: id => { setMode('3d'); selectRobot(id); },
+  path: id => { selectRobot(id); setXray(true); },
+  rack: (id, bin) => { setXray(false); openRack(id, bin); },
+  pack: () => { clearSel(); setZone('PACK'); },
+  end: () => setXray(false),
+});
+
+let tween = null;
+function fly(pos, target, ms = 900) {
+  tween = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos.clone(), t1: target.clone(), start: performance.now(), ms };
+}
+
+sim.on(() => {
+  updateTotes(); updatePaths(); if (plan.state.heatmap) updateHeat();
+  scrub.max = sim.t; scrub.min = Math.max(0, sim.t - 119); if (viewTick == null) scrub.value = sim.t;
+  if (selRack || selRobot) renderRight(); else renderAlerts();
+  renderRide();
+});
+updatePaths();
+showHome();
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  const D = document.body.classList.contains('drawer-open') ? $('#drawer').offsetHeight : 0;
+  camera.aspect = innerWidth / (innerHeight + D);
+  if (D) camera.setViewOffset(innerWidth, innerHeight + D, 0, D, innerWidth, innerHeight); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+const lenses = mountLenses($('#drawer'), sim, { selectRobot, openRack, onResize: () => { resize(); plan.resize(); } });
+$('#lensbtns').onclick = e => { const b = e.target.closest('[data-l]'); if (b) lenses.open(b.dataset.l); };
+$('#spot').addEventListener('click', e => { const s = e.target.closest('.spot'); if (s && s.dataset.e !== 'E4') lenses.open(s.dataset.e); });
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (['1', '2', '3'].includes(e.key)) lenses.open(`E${e.key}`);
+  if (e.key === 'Escape' && lenses.current) { e.stopImmediatePropagation(); lenses.close(); }
+}, true);
+sim.on(() => { $('#net').textContent = `WS live · TCP ${sim.robots.filter(r => r.state !== 'OFFLINE').length}/${sim.robots.length} · t${sim.t}`; });
+
+const clock = new THREE.Clock();
+function frame() {
+  const dt = clock.getDelta();
+  if (tween) {
+    const k = Math.min(1, (performance.now() - tween.start) / tween.ms), e = 1 - Math.pow(1 - k, 3);
+    camera.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e);
+    if (k === 1) tween = null;
+  }
+  for (const o of rackObjs.values()) {
+    o.lift += (o.liftTarget - o.lift) * Math.min(1, dt * 6);
+    o.fade += (o.fadeTarget - o.fade) * Math.min(1, dt * 6);
+    o.g.position.y = o.lift;
+    const op = o.fade * (xray ? .18 : 1);
+    o.frameMat.opacity = op; o.shelfMat.opacity = op; o.toteMat.opacity = o.fade * (xray ? .3 : 1);
+    o.frameMat.depthWrite = op > .9; o.toteMat.depthWrite = op > .9;
+    const lbl = rackLabels.get(o.rack.id);
+    lbl.classList.toggle('dim', o.fade < .5);
+    lbl.classList.toggle('low', o.rack.bins.flat().some(b => binClass(b) === 'low'));
+    place(lbl, o.g.position.x, LEVEL_H * 4 + o.lift + .45, o.g.position.z);
+  }
+  const f = sim.frac();
+  const snap = viewTick != null ? sim.snapshotAt(viewTick) : null;
+  for (const r of sim.robots) {
+    const o = robotObjs.get(r.id);
+    const s = snap ? snap.robots.find(x => x.id === r.id) : r;
+    const ff = snap ? 1 : f;
+    const x = X(s.pc + (s.c - s.pc) * ff), z = Z(s.pr + (s.r - s.pr) * ff);
+    if (s.c !== s.pc || s.r !== s.pr) o.heading = Math.atan2(s.c - s.pc, s.r - s.pr);
+    o.g.position.set(x, 0, z);
+    const turn = Math.atan2(Math.sin(o.heading - o.g.rotation.y), Math.cos(o.heading - o.g.rotation.y));
+    o.g.rotation.y += turn * Math.min(1, dt * 8);
+    o.lamp.material.color.set(STATE_COLORS[s.state]); o.lamp.material.emissive.set(STATE_COLORS[s.state]);
+    const picking = r.state === 'PICKING' && r.task && !snap;
+    const bin = r.task && r.task.binId ? sim.bins.get(r.task.binId) : null;
+    const forkY = picking ? 0.4 + (bin.level * LEVEL_H + 0.2) * Math.min(1, r.task.pick * 2) : 0.4;
+    o.fork.position.y += (forkY - o.fork.position.y) * Math.min(1, dt * 5);
+    o.tote.visible = !snap && r.task && r.task.phase === 'TO_PACK';
+    o.tote.position.y = o.fork.position.y + .2;
+    const lbl = robotLabels.get(r.id);
+    lbl.innerHTML = `${r.id}<em>${s.state === 'PICKING' ? 'picking' : s.state === 'WAITING' ? 'waits' : r.task && r.task.productName && !snap ? r.task.productName : s.state.toLowerCase()}</em>`;
+    lbl.style.display = riding === r.id ? 'none' : '';
+    place(lbl, x, 1.6, z);
+  }
+  if (riding) {
+    const o = robotObjs.get(riding);
+    const back = new THREE.Vector3(Math.sin(o.g.rotation.y), 0, Math.cos(o.g.rotation.y));
+    const want = o.g.position.clone().addScaledVector(back, -3.4).add(new THREE.Vector3(0, 2.3, 0));
+    camera.position.lerp(want, Math.min(1, dt * 4));
+    controls.target.lerp(o.g.position.clone().addScaledVector(back, 3).add(new THREE.Vector3(0, .5, 0)), Math.min(1, dt * 4));
+    camera.lookAt(controls.target);
+  } else controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+frame();
+</script>
+</body>
+</html>

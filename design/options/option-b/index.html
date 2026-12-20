@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Option B · Isometric Drill-down</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/ui.css">
+<style>
+  :root {
+    --bg: #f4f1ea; --panel: #fffdf8; --panel-2: #f3efe6; --glass: rgba(255, 253, 248, .86);
+    --text: #1f2430; --muted: #6b7280; --line: #e3ddd0; --accent: #0f766e; --accent-ink: #fff;
+    --bin-ok: #14b8a6; --bin-low: #ea580c; --radius: 14px; --rack-beam: #f97316; --rack-bg: #faf7f0;
+    --plan-floor: #fbf8f2; --plan-grid: rgba(0,0,0,.05); --plan-rack: #cbd5e1; --plan-text: #1f2430;
+  }
+  body { display: grid; grid-template-rows: 58px 64px 1fr 40px; height: 100vh; overflow: hidden; }
+  header.top { display: flex; align-items: center; gap: 16px; padding: 0 18px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .brand { font-family: "Space Grotesk", Inter, sans-serif; font-weight: 700; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+  .brand i { width: 26px; height: 26px; border-radius: 8px; background: conic-gradient(from 210deg, #0f766e, #14b8a6, #f97316, #0f766e); }
+  .crumbs { display: flex; align-items: center; gap: 4px; font-family: "Space Grotesk", Inter, sans-serif; font-size: 15px; margin-left: 10px; }
+  .crumbs button { border: 0; background: transparent; padding: 4px 8px; border-radius: 8px; color: var(--muted); font-weight: 500; }
+  .crumbs button:last-child { color: var(--text); font-weight: 700; background: var(--panel-2); }
+  .crumbs span { color: var(--line); }
+  header .spotlight { margin-left: auto; }
+  .strip { display: flex; align-items: center; gap: 18px; padding: 0 18px; border-bottom: 1px solid var(--line); background: var(--bg); }
+  .strip .pipeline { flex: 1; justify-content: center; }
+  .strip .stage b { font-family: "Space Grotesk", Inter, sans-serif; font-size: 22px; }
+  main { display: grid; grid-template-columns: 1fr 380px; min-height: 0; }
+  .canvaswrap { position: relative; min-height: 0; }
+  #iso, #plan { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #plan { display: none; padding: 20px; }
+  body.mode-plan #plan { display: block; } body.mode-plan #iso { display: none; }
+  .floattools { position: absolute; top: 14px; left: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; z-index: 5; }
+  .zonechips { display: flex; gap: 6px; }
+  .zonechips button { border: 1px solid var(--line); background: var(--panel); border-radius: 99px; padding: 6px 12px; font-size: 12px; font-weight: 600; }
+  .zonechips button.on { background: var(--text); color: #fff; border-color: var(--text); }
+  .scrub { position: absolute; left: 14px; bottom: 14px; display: flex; gap: 8px; align-items: center; padding: 6px 12px; z-index: 5; }
+  .scrub input { width: 260px; accent-color: var(--accent); }
+  .scrub code { color: var(--accent); min-width: 60px; }
+  .scrub button { border: 1px solid var(--line); background: var(--panel); border-radius: 99px; padding: 2px 10px; font-size: 11px; }
+  .tip { position: absolute; pointer-events: none; z-index: 6; padding: 8px 10px; font-size: 12px; min-width: 160px; display: none; }
+  .tip b { font-family: "Space Grotesk", Inter, sans-serif; }
+  aside.side { border-left: 1px solid var(--line); background: var(--panel); padding: 16px; overflow: auto; }
+  .ph h2 { font-family: "Space Grotesk", Inter, sans-serif; }
+  #rackStage { position: absolute; inset: 56px 16px 64px 30%; z-index: 8; display: none; flex-direction: column; padding: 14px 18px; overflow: auto; }
+  #rackStage.on { display: flex; }
+  #rackStage .rackface { --rack-bg: linear-gradient(#fffdf8, #f3efe6); padding: 10px 10px 0; gap: 8px; margin: 8px 0; border-width: 0 6px; border-color: #f97316; border-radius: 4px; }
+  #rackStage .bin { min-height: 56px; }
+  #rackStage .stats { margin-bottom: 0; }
+  #rackStage .bin .bname { font-size: 12px; }
+  .aisle { position: relative; height: 64px; margin: 0 6px; border-top: 3px dashed #d6cfbf; background: repeating-linear-gradient(90deg, transparent 0 40px, rgba(0,0,0,.025) 40px 80px); }
+  .aisle .slotmark { position: absolute; top: 6px; font-size: 10px; color: var(--muted); transform: translateX(-50%); }
+  .bot { position: absolute; top: 18px; transform: translateX(-50%); transition: left .45s linear; display: flex; flex-direction: column; align-items: center; font-size: 10.5px; font-weight: 700; }
+  .bot i { width: 34px; height: 22px; border-radius: 6px; background: var(--c); box-shadow: inset 0 -5px 0 rgba(0,0,0,.18); position: relative; }
+  .bot i::after { content: ''; position: absolute; left: 50%; bottom: 100%; width: 4px; height: var(--lift, 6px); background: #64748b; transform: translateX(-50%); transition: height .4s; }
+  .stagehead { display: flex; align-items: center; gap: 12px; }
+  .stagehead .close { margin-left: auto; border: 1px solid var(--line); background: var(--panel); border-radius: 99px; padding: 4px 12px; }
+  .stagecols { display: grid; grid-template-columns: 1fr 220px; gap: 16px; }
+  .rackgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .rackgrid button { text-align: left; border: 1px solid var(--line); background: var(--panel-2); border-radius: 12px; padding: 10px; }
+  .rackgrid b { font-family: "Space Grotesk", Inter, sans-serif; font-size: 17px; display: block; }
+  footer { display: flex; align-items: center; gap: 12px; padding: 0 18px; border-top: 1px solid var(--line); background: var(--panel); overflow: hidden; }
+  #ticker { display: flex; gap: 24px; white-space: nowrap; font-size: 12px; overflow: hidden; flex: 1; }
+  #ticker span b { margin-right: 6px; }
+  #tour { position: absolute; right: 16px; bottom: 16px; width: 440px; z-index: 9; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><i></i>FloorView</div>
+  <nav class="crumbs" id="crumbs"></nav>
+  <div id="spot"></div>
+</header>
+<div class="strip"><div id="controls"></div><div id="pipe"></div><button class="primary" id="tourBtn">Guided tour</button></div>
+<main>
+  <div class="canvaswrap" id="wrap">
+    <canvas id="iso"></canvas>
+    <canvas id="plan"></canvas>
+    <div class="floattools">
+      <div class="seg" id="mode"><button data-m="iso" class="on">Isometric</button><button data-m="plan">2D plan</button></div>
+      <div class="zonechips" id="zones"></div>
+      <button class="toggle" id="heat">Reservations</button>
+    </div>
+    <div class="scrub glass"><span>Time</span><input id="scrub" type="range" min="0" max="0"><code id="scrubLbl">LIVE</code><button id="live">Live</button></div>
+    <div class="tip glass" id="tip"></div>
+    <section id="rackStage" class="glass"></section>
+    <div id="tour" class="glass" hidden></div>
+  </div>
+  <aside class="side" id="side"></aside>
+</main>
+<footer><b style="font-size:11px;color:var(--muted);letter-spacing:.1em">LIVE</b><div id="ticker"></div><div id="legend"></div></footer>
+<div class="option-badge">Option B · Isometric drill-down · <a href="../option-a/">A</a> · <a href="../option-c/">C</a></div>
+
+<script type="module">
+import { createSim, STATE_COLORS } from '../shared/sim.js';
+import { ENGINES, mountSpotlight, mountQueue, mountPipeline, mountRobotList, mountLegend, mountControls, renderRackPanel, renderRobotPanel, startTour, binClass } from '../shared/ui.js';
+import { createPlan2D } from '../shared/plan2d.js';
+
+const sim = createSim({ seed: 7, robots: 4 });
+const L = sim.layout;
+const $ = s => document.querySelector(s);
+mountSpotlight($('#spot'), sim);
+mountControls($('#controls'), sim);
+mountPipeline($('#pipe'), sim);
+mountLegend($('#legend'));
+const plan = createPlan2D($('#plan'), sim);
+
+const cv = $('#iso'), ctx = cv.getContext('2d');
+const TW = 44, TH = 22, LVL = 10;
+const view = { scale: 1, x: 0, y: 0 }; let tween = null;
+let level = 'warehouse', zone = null, rackId = null, robotId = null, follow = false, hover = null, viewTick = null;
+
+function resize() {
+  const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  cv.width = r.width * dpr; cv.height = r.height * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+new ResizeObserver(resize).observe(cv); resize();
+const iso = (r, c, z = 0) => ({ x: (c - r) * TW / 2, y: (c + r) * TH / 2 - z });
+function fitTo(r0, r1, c0, c1, pad = 1.2, leftFrac = 1) {
+  const pts = [iso(r0, c0), iso(r0, c1 + 1), iso(r1 + 1, c0), iso(r1 + 1, c1 + 1)];
+  const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+  const w = cv.clientWidth * leftFrac, h = cv.clientHeight;
+  const scale = Math.min(w / ((Math.max(...xs) - Math.min(...xs)) * pad), h / ((Math.max(...ys) - Math.min(...ys) + 70) * pad));
+  const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2 - 25;
+  tween = { from: { ...view }, to: { scale, x: w / 2 - cx * scale, y: h / 2 - cy * scale + 20 }, start: performance.now() };
+}
+
+function poly(pts, fill, stroke) {
+  ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath();
+  ctx.fillStyle = fill; ctx.fill(); if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1 / view.scale; ctx.stroke(); }
+}
+function box(r, c, hgt, top, left, right, stroke = 'rgba(0,0,0,.12)', z0 = 0) {
+  const a = iso(r, c, z0 + hgt), b = iso(r, c + 1, z0 + hgt), cc = iso(r + 1, c + 1, z0 + hgt), d = iso(r + 1, c, z0 + hgt);
+  const b0 = iso(r, c + 1, z0), c0 = iso(r + 1, c + 1, z0), d0 = iso(r + 1, c, z0);
+  poly([d, cc, c0, d0], left, stroke); poly([cc, b, b0, c0], right, stroke); poly([a, b, cc, d], top, stroke);
+}
+const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); const f = v => Math.max(0, Math.min(255, Math.round(v * k))); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
+const BIN = { ok: '#14b8a6', low: '#ea580c', empty: '#e7e2d6' };
+
+function robotsNow() {
+  if (viewTick != null) { const s = sim.snapshotAt(viewTick); return s ? s.robots.map(x => ({ ...sim.robotById(x.id), ...x, fx: x.c, fy: x.r })) : []; }
+  const f = sim.frac();
+  return sim.robots.map(r => ({ ...r, fx: r.pc + (r.c - r.pc) * f, fy: r.pr + (r.r - r.pr) * f }));
+}
+
+function draw() {
+  if (tween) {
+    const k = Math.min(1, (performance.now() - tween.start) / 700), e = 1 - Math.pow(1 - k, 3);
+    for (const key of ['scale', 'x', 'y']) view[key] = tween.from[key] + (tween.to[key] - tween.from[key]) * e;
+    if (k === 1) tween = null;
+  }
+  if (follow && robotId && !tween) {
+    const r = robotsNow().find(x => x.id === robotId); const p = iso(r.fy + .5, r.fx + .5);
+    view.x += ((cv.clientWidth / 2 - p.x * view.scale) - view.x) * .08; view.y += ((cv.clientHeight / 2 - p.y * view.scale) - view.y) * .08;
+  }
+  ctx.save(); ctx.clearRect(0, 0, cv.clientWidth, cv.clientHeight);
+  ctx.translate(view.x, view.y); ctx.scale(view.scale, view.scale);
+  for (let r = 0; r < L.H; r++) for (let c = 0; c < L.W; c++) {
+    const code = L.cells[r][c];
+    const inZone = !zone || L.zones.find(z => z.id === zone && r >= z.r0 && r <= z.r1 && c >= z.c0 && c <= z.c1);
+    let fill = (r + c) % 2 ? '#efe9dc' : '#ebe4d5';
+    if (code === 2) fill = '#bbf7d0'; if (code === 3) fill = '#fbcfe8'; if (code === 4) fill = '#bae6fd';
+    ctx.globalAlpha = inZone ? 1 : .45;
+    const a = iso(r, c), b = iso(r, c + 1), cc = iso(r + 1, c + 1), d = iso(r + 1, c);
+    poly([a, b, cc, d], fill);
+  }
+  ctx.globalAlpha = 1;
+  if (plan.state.heatmap) for (const r of sim.robots) r.path.slice(0, 12).forEach((p, i) => {
+    ctx.globalAlpha = .45 - i * .03; const a = iso(p.r, p.c), b = iso(p.r, p.c + 1), cc = iso(p.r + 1, p.c + 1), d = iso(p.r + 1, p.c); poly([a, b, cc, d], '#a855f7'); ctx.globalAlpha = 1;
+  });
+  if (viewTick == null) for (const r of robotsNow()) {
+    if (!r.path.length) continue;
+    ctx.strokeStyle = r.tint; ctx.lineWidth = (robotId === r.id ? 3.5 : 2.2) / Math.max(.7, view.scale); ctx.setLineDash([6, 5]);
+    ctx.globalAlpha = robotId && robotId !== r.id ? .25 : .95;
+    ctx.beginPath(); const s = iso(r.fy + .5, r.fx + .5); ctx.moveTo(s.x, s.y);
+    r.path.forEach(p => { const q = iso(p.r + .5, p.c + .5); ctx.lineTo(q.x, q.y); }); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+  }
+  const items = [], tags = [];
+  for (const rack of L.racks) for (let s = 0; s < rack.len; s++) items.push({ k: rack.row + rack.c0 + s, kind: 'rack', rack, s });
+  for (const r of robotsNow()) items.push({ k: r.fy + r.fx + .6, kind: 'robot', r });
+  items.sort((a, b) => a.k - b.k);
+  for (const it of items) {
+    if (it.kind === 'rack') {
+      const { rack, s } = it;
+      const dim = (zone && rack.zone !== zone) || (rackId && rackId !== rack.id);
+      ctx.globalAlpha = dim ? .28 : 1;
+      const hot = hover && hover.type === 'rack' && hover.id === rack.id;
+      for (let l = 0; l < rack.levels; l++) {
+        const bin = rack.bins[l][s]; const cls = binClass(bin); const bot = sim.binTargetedBy(bin.id);
+        const col = bot ? bot.tint : BIN[cls];
+        box(rack.row, rack.c0 + s, 1.5, '#fb923c', '#ea580c', '#c2410c', null, l * LVL);
+        if (cls !== 'empty' || bot) box(rack.row + .12, rack.c0 + s + .1, LVL - 4, shade(col, 1.12), shade(col, .9), shade(col, .74), 'rgba(0,0,0,.08)', l * LVL + 1.5);
+      }
+      if (hot || rackId === rack.id) { const a = iso(rack.row, rack.c0, rack.levels * LVL + 2), b = iso(rack.row, rack.c0 + 4, rack.levels * LVL + 2), cc = iso(rack.row + 1, rack.c0 + 4, rack.levels * LVL + 2), d = iso(rack.row + 1, rack.c0, rack.levels * LVL + 2); ctx.lineWidth = 2.5 / view.scale; ctx.strokeStyle = '#0f766e'; ctx.beginPath(); [a, b, cc, d, a].forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke(); }
+      if (s === 3) {
+        const p = iso(rack.row + .5, rack.c0 + 2, rack.levels * LVL + 14);
+        const low = rack.bins.flat().some(b => binClass(b) === 'low');
+        tags.push([p.x, p.y, rack.id, dim ? '#d6d3d1' : '#1f2430', '#fff', low]);
+      }
+      ctx.globalAlpha = 1;
+    } else {
+      const r = it.r;
+      const px = r.fx + .18, py = r.fy + .18;
+      const a = (rr, cc, z) => iso(py + rr * .64, px + cc * .64, z);
+      const H = 12;
+      poly([a(1, 0, H), a(1, 1, H), a(1, 1, 0), a(1, 0, 0)], shade(r.tint, .8));
+      poly([a(1, 1, H), a(0, 1, H), a(0, 1, 0), a(1, 1, 0)], shade(r.tint, .65));
+      poly([a(0, 0, H), a(0, 1, H), a(1, 1, H), a(1, 0, H)], r.tint, 'rgba(0,0,0,.2)');
+      const lamp = iso(py + .32, px + .32, H + 1); ctx.fillStyle = STATE_COLORS[r.state]; ctx.beginPath(); ctx.ellipse(lamp.x, lamp.y, 6, 3, 0, 0, 7); ctx.fill();
+      if (r.state === 'PICKING' && viewTick == null && r.task) { ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(lamp.x, lamp.y); ctx.lineTo(lamp.x, lamp.y - 10 - r.task.pick * 30); ctx.stroke(); }
+      const t = iso(py + .32, px + .32, H + 22);
+      tags.push([t.x, t.y, `${r.id}${r.state === 'PICKING' ? ' · picking' : r.state === 'WAITING' ? ' · waits' : ''}`, robotId === r.id ? '#0f766e' : '#fff', robotId === r.id ? '#fff' : '#1f2430', false, r.tint]);
+    }
+  }
+  tags.forEach(a => tag(...a));
+  ctx.restore();
+  requestAnimationFrame(draw);
+}
+function tag(x, y, text, bg, fg, alert, border) {
+  const s = 1 / Math.max(.75, view.scale);
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.font = '700 11px Inter, system-ui'; const w = ctx.measureText(text).width + 14 + (alert ? 10 : 0);
+  ctx.fillStyle = bg; ctx.strokeStyle = border || 'rgba(0,0,0,.15)'; ctx.lineWidth = border ? 2 : 1;
+  ctx.beginPath(); ctx.roundRect(-w / 2, -10, w, 20, 6); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, alert ? -5 : 0, 0.5);
+  if (alert) { ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(w / 2 - 9, 0, 3.5, 0, 7); ctx.fill(); }
+  ctx.restore();
+}
+requestAnimationFrame(draw);
+
+function screenToCell(mx, my) {
+  const x = (mx - view.x) / view.scale, y = (my - view.y) / view.scale;
+  return { c: (y / (TH / 2) + x / (TW / 2)) / 2, r: (y / (TH / 2) - x / (TW / 2)) / 2 };
+}
+function hitTest(e) {
+  const b = cv.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top;
+  for (const r of robotsNow()) { const p = iso(r.fy + .5, r.fx + .5, 10); if (Math.hypot(p.x * view.scale + view.x - mx, p.y * view.scale + view.y - my) < 16) return { type: 'robot', id: r.id }; }
+  for (let z = LVL * 4; z >= 0; z -= LVL / 2) {
+    const { r, c } = screenToCell(mx, my + z * view.scale);
+    const rack = L.racks.find(k => k.row === Math.floor(r) && Math.floor(c) >= k.c0 && Math.floor(c) < k.c0 + k.len);
+    if (rack) return { type: 'rack', id: rack.id };
+  }
+  return null;
+}
+cv.addEventListener('mousemove', e => {
+  hover = hitTest(e); cv.style.cursor = hover ? 'pointer' : 'grab';
+  const tip = $('#tip');
+  if (!hover) { tip.style.display = 'none'; return; }
+  const b = cv.getBoundingClientRect(); tip.style.display = 'block'; tip.style.left = `${e.clientX - b.left + 14}px`; tip.style.top = `${e.clientY - b.top + 14}px`;
+  if (hover.type === 'rack') {
+    const rack = sim.rackById(hover.id); const bins = rack.bins.flat();
+    const top = Object.entries(bins.filter(x => x.product).reduce((m, x) => (m[x.product.name] = (m[x.product.name] || 0) + x.qty, m), {})).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    tip.innerHTML = `<b>Rack ${rack.id}</b><br><small>${bins.filter(x => x.product).length}/16 bins · ${bins.reduce((n, x) => n + x.qty, 0)} units</small><br>${top.map(([n, q]) => `${n} · ${q}`).join('<br>')}<br><small>Click to open</small>`;
+  } else { const r = sim.robotById(hover.id); tip.innerHTML = `<b>${r.id}</b> · ${r.state}<br>${r.task && r.task.productName ? `${r.task.productName} ×${r.task.qty} → ${r.task.binId}` : 'No task'}<br><small>Click to follow</small>`; }
+});
+cv.addEventListener('mouseleave', () => { $('#tip').style.display = 'none'; });
+let drag = null;
+cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }; });
+addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.hypot(dx, dy) > 4) { drag.moved = true; follow = false; view.x = drag.vx + dx; view.y = drag.vy + dy; } });
+addEventListener('pointerup', e => {
+  if (drag && !drag.moved && e.target === cv) { const h = hitTest(e); if (h) h.type === 'rack' ? openRack(h.id) : openRobot(h.id); }
+  drag = null;
+});
+cv.addEventListener('wheel', e => {
+  e.preventDefault(); const b = cv.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top;
+  const k = Math.exp(-e.deltaY * .0015), ns = Math.min(4, Math.max(.4, view.scale * k));
+  view.x = mx - (mx - view.x) * (ns / view.scale); view.y = my - (my - view.y) * (ns / view.scale); view.scale = ns; tween = null;
+}, { passive: false });
+$('#plan').addEventListener('click', e => { const h = plan.hitTest(e.clientX, e.clientY); if (h) h.type === 'rack' ? openRack(h.id) : openRobot(h.id); });
+
+function crumbs() {
+  const parts = [['warehouse', 'Warehouse']];
+  if (zone) parts.push(['zone', `Zone ${zone}`]);
+  if (rackId) parts.push(['rack', `Rack ${rackId}`]);
+  if (robotId && level === 'robot') parts.push(['robot', `Following ${robotId}`]);
+  $('#crumbs').innerHTML = parts.map(([k, n]) => `<button data-k="${k}">${n}</button>`).join('<span>/</span>');
+}
+$('#crumbs').onclick = e => { const k = e.target.dataset.k; if (k === 'warehouse') goWarehouse(); if (k === 'zone') goZone(zone); };
+function goWarehouse() { level = 'warehouse'; zone = rackId = robotId = null; follow = false; plan.state.highlightZone = plan.state.selRack = plan.state.selRobot = null; $('#rackStage').classList.remove('on'); fitTo(0, L.H - 1, 0, L.W - 1, 1.05); chips(); crumbs(); side(); }
+function goZone(z) {
+  level = 'zone'; zone = z; rackId = robotId = null; follow = false; plan.state.highlightZone = z; plan.state.selRack = null;
+  $('#rackStage').classList.remove('on');
+  const zz = L.zones.find(q => q.id === z); fitTo(zz.r0, zz.r1, zz.c0, zz.c1, 1.1); chips(); crumbs(); side();
+}
+function openRack(id, binId = null) {
+  const rack = sim.rackById(id); zone = rack.zone; rackId = id; robotId = null; follow = false; level = 'rack'; stageBin = binId;
+  plan.state.selRack = id; plan.state.highlightZone = zone;
+  fitTo(rack.row - 3, rack.row + 3, rack.c0 - 2, rack.c0 + 5, 1.15, 0.3);
+  $('#rackStage').classList.add('on'); renderStage(); chips(); crumbs(); side();
+}
+function openRobot(id) {
+  robotId = id; rackId = null; level = 'robot'; follow = true; plan.state.selRobot = id; plan.state.selRack = null;
+  $('#rackStage').classList.remove('on');
+  tween = { from: { ...view }, to: { ...view, scale: 1.7 }, start: performance.now() };
+  crumbs(); side();
+}
+let stageBin = null;
+function renderStage() {
+  if (!rackId) return;
+  const rack = sim.rackById(rackId);
+  const el = $('#rackStage');
+  const near = sim.robots.filter(r => r.task && r.task.rackId === rackId);
+  el.innerHTML = `<div class="stagehead"><small style="letter-spacing:.14em;color:var(--accent);font-weight:700">INSIDE THE RACK</small><button class="close">Back to zone ${rack.zone}</button></div>
+    <div class="stagecols"><div><div id="rp"></div>
+      <div class="aisle">${[0, 1, 2, 3].map(s => `<span class="slotmark" style="left:${12.5 + s * 25}%">S${s + 1}</span>`).join('')}
+      ${near.map(r => { const slot = sim.bins.get(r.task.binId).slot; const dist = r.path.length; return `<div class="bot" style="left:${dist ? Math.min(98, 12.5 + slot * 25 + Math.min(dist, 8) * 4) : 12.5 + slot * 25}%;--c:${r.tint};--lift:${r.state === 'PICKING' ? 8 + Math.round(r.task.pick * 40) : 6}px"><i></i>${r.id} ${r.state === 'PICKING' ? `picking ${Math.round(r.task.pick * 100)}%` : `${dist} steps away`}</div>`; }).join('')}
+      </div><p class="hint">Aisle in front of the rack. Robots heading to this rack drive in from the right; the mast rises while the row is locked.</p></div>
+      <div><p class="section-title">Who is working here</p>${near.length ? near.map(r => `<p><span class="dot" style="background:${r.tint}"></span><b>${r.id}</b> ${r.state === 'PICKING' ? 'is picking' : 'is coming for'} <b>${r.task.productName} ×${r.task.qty}</b> from ${r.task.binId} (order #${r.task.orderId})</p>`).join('') : '<p class="hint">No robot is assigned to this rack right now.</p>'}</div></div>`;
+  renderRackPanel(el.querySelector('#rp'), sim, rackId, { selectedBin: stageBin, onBin: b => { stageBin = b; renderStage(); }, onRobot: openRobot });
+  el.querySelector('.close').onclick = () => goZone(rack.zone);
+}
+function chips() {
+  $('#zones').innerHTML = [['ALL', 'All zones'], ...L.zones.map(z => [z.id, `Zone ${z.id}`])].map(([id, n]) => `<button data-z="${id}" class="${(zone || 'ALL') === id ? 'on' : ''}">${n}</button>`).join('');
+}
+$('#zones').onclick = e => { const z = e.target.dataset.z; if (!z) return; z === 'ALL' ? goWarehouse() : goZone(z); };
+function side() {
+  const el = $('#side');
+  if (level === 'robot') { renderRobotPanel(el, sim, robotId, { onRack: openRack }); return; }
+  if (level === 'zone') {
+    el.innerHTML = `<p class="section-title">Zone ${zone} · choose a rack</p><div class="rackgrid">${L.racks.filter(r => r.zone === zone).map(r => { const bins = r.bins.flat(); const low = bins.filter(b => binClass(b) === 'low').length; return `<button data-rack="${r.id}"><b>${r.id}</b><small>${bins.reduce((n, b) => n + b.qty, 0)} units${low ? ` · <span style="color:var(--bin-low)">${low} low</span>` : ''}</small></button>`; }).join('')}</div>
+      <p class="section-title" style="margin-top:16px">Robots in this zone</p><div id="rl"></div>`;
+    el.querySelector('.rackgrid').onclick = e => { const b = e.target.closest('[data-rack]'); if (b) openRack(b.dataset.rack); };
+    mountRobotList(el.querySelector('#rl'), sim, { onSelect: openRobot, selected: () => robotId });
+    return;
+  }
+  el.innerHTML = '<p class="section-title">Order queue · min-heap</p><div id="q"></div><p class="section-title" style="margin-top:16px">Fleet</p><div id="rl"></div>';
+  mountQueue(el.querySelector('#q'), sim, { onOrder: id => { const o = sim.orderById(id); if (o.robotId) openRobot(o.robotId); } });
+  mountRobotList(el.querySelector('#rl'), sim, { onSelect: openRobot, selected: () => robotId });
+}
+
+const ENG = Object.fromEntries(ENGINES.map(e => [e.id, e.color]));
+function ticker() { $('#ticker').innerHTML = sim.events.slice(0, 6).map(e => `<span><b style="color:${ENG[e.engine]}">${e.engine}</b>t${e.t} ${e.msg}</span>`).join(''); }
+$('#mode').onclick = e => { const m = e.target.dataset.m; if (!m) return; document.body.classList.toggle('mode-plan', m === 'plan'); document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); plan.resize(); };
+$('#heat').onclick = () => { plan.state.heatmap = !plan.state.heatmap; $('#heat').classList.toggle('on', plan.state.heatmap); };
+const scrub = $('#scrub');
+scrub.oninput = () => { const t = +scrub.value; viewTick = t >= sim.t ? null : t; plan.state.viewTick = viewTick; $('#scrubLbl').textContent = viewTick == null ? 'LIVE' : `t = ${t}`; if (viewTick != null) sim.pause(); };
+$('#live').onclick = () => { viewTick = null; plan.state.viewTick = null; $('#scrubLbl').textContent = 'LIVE'; sim.play(); };
+addEventListener('keydown', e => { if (e.key === 'Escape') { if (level === 'rack' || level === 'robot') zone ? goZone(zone) : goWarehouse(); else goWarehouse(); } if (e.key === 'p') $('#mode [data-m="' + (document.body.classList.contains('mode-plan') ? 'iso' : 'plan') + '"]').click(); });
+$('#tourBtn').onclick = () => startTour(sim, $('#tour'), {
+  overview: goWarehouse, queue: () => goWarehouse(), robot: openRobot, path: id => { openRobot(id); plan.state.heatmap = true; },
+  rack: (id, bin) => { plan.state.heatmap = false; openRack(id, bin); }, pack: () => { goWarehouse(); setTimeout(() => fitTo(13, 17, 8, 21, 1.2), 50); }, end: () => { plan.state.heatmap = false; },
+});
+
+sim.on(() => {
+  ticker(); scrub.max = sim.t; scrub.min = Math.max(0, sim.t - 119); if (viewTick == null) scrub.value = sim.t;
+  if (level === 'rack') renderStage(); if (level === 'robot') side();
+});
+chips(); crumbs(); side(); ticker();
+setTimeout(() => fitTo(0, L.H - 1, 0, L.W - 1, 1.05), 50);
+</script>
+</body>
+</html>

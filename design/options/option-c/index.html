@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Option C · Plan + Rack Theatre</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/ui.css">
+<style>
+  :root {
+    --bg: #0d1117; --panel: #151b23; --panel-2: #1c2430; --glass: rgba(21, 27, 35, .9);
+    --text: #e6edf3; --muted: #8b98a8; --line: #2a3441; --accent: #7dd3fc; --accent-ink: #062033;
+    --bin-ok: #34d399; --bin-low: #fb923c; --radius: 10px; --rack-beam: #f97316;
+    --plan-floor: #10161e; --plan-grid: rgba(255,255,255,.045); --plan-rack: #243042; --plan-text: #c9d4e0;
+  }
+  body { font-family: "IBM Plex Sans", Inter, system-ui, sans-serif; display: grid; grid-template-rows: 50px 74px 1fr 130px; height: 100vh; overflow: hidden; gap: 8px; padding: 0 10px 10px; }
+  header.top { display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--line); margin: 0 -10px; padding: 0 14px; }
+  .brand { font-weight: 700; letter-spacing: .02em; } .brand span { color: var(--accent); }
+  header .spotlight { margin-left: auto; }
+  .flow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .flowstep { position: relative; padding: 10px 14px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); display: flex; flex-direction: column; justify-content: center; }
+  .flowstep::after { content: '›'; position: absolute; right: -9px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 18px; z-index: 2; }
+  .flowstep:last-child::after { display: none; }
+  .flowstep small { font-size: 10.5px; text-transform: uppercase; letter-spacing: .1em; } .flowstep small b { color: var(--c); }
+  .flowstep strong { font-size: 24px; font-family: "IBM Plex Mono", monospace; line-height: 1.1; }
+  .flowstep em { font-style: normal; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  main { display: grid; grid-template-columns: 290px 1fr 430px; gap: 8px; min-height: 0; }
+  .col { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  .box { padding: 10px 12px; min-height: 0; overflow: auto; }
+  .planbox { position: relative; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .planbar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .planbar .scrub { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .planbar input { width: 180px; accent-color: var(--accent); }
+  .planbar code { color: var(--accent); min-width: 54px; }
+  .planbar button.small { border: 1px solid var(--line); background: var(--panel-2); border-radius: 99px; padding: 2px 9px; font-size: 11px; }
+  #plan { flex: 1; width: 100%; min-height: 0; }
+  .theatre { position: relative; height: 210px; padding: 0; overflow: hidden; flex: none; }
+  #theatre { width: 100%; height: 100%; display: block; }
+  .theatre .cap { position: absolute; left: 10px; top: 8px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+  .theatre .seg { position: absolute; right: 8px; top: 6px; }
+  .theatre .empty3d { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 12px; text-align: center; padding: 20px; pointer-events: none; }
+  .inspect { flex: 1; }
+  footer { display: grid; grid-template-columns: 1fr 360px; gap: 8px; min-height: 0; }
+  footer .box { display: flex; flex-direction: column; }
+  #tour { position: fixed; left: 50%; top: 140px; transform: translateX(-50%); width: 500px; z-index: 30; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">WRMS <span>Command</span></div>
+  <div id="controls"></div>
+  <button class="primary" id="tourBtn" style="padding:6px 12px">Guided tour</button>
+  <div id="spot"></div>
+</header>
+<section class="flow" id="flow"></section>
+<main>
+  <div class="col">
+    <div class="panel box"><p class="section-title">Queue · min-heap (score, deadline, seq)</p><div id="queue"></div></div>
+    <div class="panel box" style="flex:1"><p class="section-title">Fleet</p><div id="robots"></div></div>
+  </div>
+  <div class="panel planbox">
+    <div class="planbar">
+      <b style="font-size:12px">Floor plan · E2 grid</b>
+      <button class="toggle" id="heat">Reservations</button>
+      <button class="toggle on" id="paths">Paths</button>
+      <div class="scrub"><span>Time</span><input id="scrub" type="range" min="0" max="0"><code id="scrubLbl">LIVE</code><button class="small" id="live">Live</button></div>
+    </div>
+    <canvas id="plan"></canvas>
+    <div style="padding:6px 10px;border-top:1px solid var(--line)" id="legend"></div>
+  </div>
+  <div class="col">
+    <div class="panel theatre">
+      <canvas id="theatre"></canvas>
+      <span class="cap" id="cap">Rack theatre</span>
+      <div class="seg" id="cam"><button data-c="orbit" class="on">Orbit</button><button data-c="robot">Robot cam</button></div>
+      <div class="empty3d" id="empty3d">Click a rack or a robot on the plan.<br>It opens here in 3D.</div>
+    </div>
+    <div class="panel box inspect" id="inspect"><p class="hint">Nothing selected. Click a rack to see every bin, or a robot to see what it is picking.</p></div>
+  </div>
+</main>
+<footer>
+  <div class="panel box"><p class="section-title">Event log · every engine action</p><div id="log" style="flex:1;min-height:0;display:flex"></div></div>
+  <div class="panel box"><p class="section-title">Low-stock alerts (trg_low_stock)</p><div id="alerts"></div></div>
+</footer>
+<div id="tour" class="glass" hidden></div>
+<div class="option-badge">Option C · Plan + Rack Theatre · <a href="../option-a/">A</a> · <a href="../option-b/">B</a></div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createSim, STATE_COLORS } from '../shared/sim.js';
+import { ENGINES, mountSpotlight, mountEventLog, mountQueue, mountRobotList, mountLegend, mountControls, renderRackPanel, renderRobotPanel, startTour, binClass } from '../shared/ui.js';
+import { createPlan2D } from '../shared/plan2d.js';
+
+const sim = createSim({ seed: 7, robots: 4 });
+const L = sim.layout;
+const $ = s => document.querySelector(s);
+mountSpotlight($('#spot'), sim);
+mountControls($('#controls'), sim);
+mountEventLog($('#log'), sim, { max: 60 });
+mountLegend($('#legend'));
+let selRack = null, selRobot = null, selBin = null, camMode = 'orbit', viewTick = null;
+mountQueue($('#queue'), sim, { onOrder: id => { const o = sim.orderById(id); if (o.robotId) selectRobot(o.robotId); } });
+mountRobotList($('#robots'), sim, { onSelect: id => selectRobot(id), selected: () => selRobot });
+const plan = createPlan2D($('#plan'), sim);
+$('#plan').addEventListener('click', e => { const h = plan.hitTest(e.clientX, e.clientY); if (!h) return; h.type === 'rack' ? openRack(h.id) : selectRobot(h.id); });
+
+const FLOW = [['QUEUED', 'Queued', 'E1'], ['ASSIGNED', 'Matched', 'E1'], ['PICKING', 'Picking · row locked', 'E3'], ['PICKED', 'To pack station', 'E2'], ['SHIPPED', 'Shipped', 'E4']];
+const ENG = Object.fromEntries(ENGINES.map(e => [e.id, e.color]));
+function flow() {
+  $('#flow').innerHTML = FLOW.map(([s, label, e]) => {
+    const os = sim.orders.filter(o => o.status === s);
+    return `<div class="flowstep" style="--c:${ENG[e]}"><small><b>${e}</b> · ${label}</small><strong>${os.length}</strong><em>${os[0] ? `#${os[0].id} ${os[0].product.name}${os[0].robotId ? ' · ' + os[0].robotId : ''}` : '—'}</em></div>`;
+  }).join('');
+}
+function alerts() { $('#alerts').innerHTML = sim.alerts.length ? sim.alerts.slice(0, 5).map(a => `<p style="margin:3px 0;font-size:12px">t${a.t} · ${a.msg}</p>`).join('') : '<p class="hint">None yet.</p>'; }
+
+const tcv = $('#theatre');
+const renderer = new THREE.WebGLRenderer({ canvas: tcv, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, .1, 100);
+const controls = new OrbitControls(camera, tcv); controls.enableDamping = true; controls.autoRotate = true; controls.autoRotateSpeed = .8; controls.maxPolarAngle = Math.PI * .48;
+scene.add(new THREE.HemisphereLight(0xdbeafe, 0x111827, 1.2));
+const dl = new THREE.DirectionalLight(0xffffff, 1.3); dl.position.set(-6, 12, 6); scene.add(dl);
+const X = c => c + .5 - L.W / 2, Z = r => r + .5 - L.H / 2, LH = .55;
+const fl = new THREE.Mesh(new THREE.PlaneGeometry(L.W, L.H), new THREE.MeshStandardMaterial({ color: 0x1a2230 })); fl.rotation.x = -Math.PI / 2; scene.add(fl);
+const grid = new THREE.GridHelper(L.W, L.W, 0x2a3441, 0x222b38); grid.scale.z = L.H / L.W; grid.position.y = .002; grid.material.transparent = true; grid.material.opacity = .25; scene.add(grid);
+const tote = new THREE.BoxGeometry(.72, .34, .62); const dummy = new THREE.Object3D();
+const racks = new Map();
+for (const rack of L.racks) {
+  const g = new THREE.Group(); g.position.set(X(rack.c0 + 1.5), 0, Z(rack.row));
+  const frame = new THREE.MeshStandardMaterial({ color: 0xf97316, transparent: true });
+  for (let l = 0; l <= 4; l++) { const s = new THREE.Mesh(new THREE.BoxGeometry(4, .05, .9), frame); s.position.y = l * LH; g.add(s); }
+  for (const dx of [-2, 2]) { const u = new THREE.Mesh(new THREE.BoxGeometry(.08, 4 * LH, .9), frame); u.position.set(dx, 2 * LH, 0); g.add(u); }
+  const tm = new THREE.MeshStandardMaterial({ transparent: true }); const inst = new THREE.InstancedMesh(tote, tm, 16); g.add(inst);
+  scene.add(g); racks.set(rack.id, { rack, g, frame, tm, inst });
+}
+const C3 = { ok: new THREE.Color(0x34d399), low: new THREE.Color(0xfb923c), empty: new THREE.Color(0x334155) };
+function totes() {
+  for (const { rack, inst } of racks.values()) {
+    let i = 0;
+    for (const row of rack.bins) for (const b of row) {
+      const cls = binClass(b); dummy.position.set(b.slot - 1.5, b.level * LH + .2, 0);
+      dummy.scale.setScalar(cls === 'empty' ? .001 : (selBin === b.id ? 1.12 : 1)); dummy.updateMatrix(); inst.setMatrixAt(i, dummy.matrix);
+      const bot = sim.binTargetedBy(b.id); inst.setColorAt(i, bot ? new THREE.Color(bot.tint) : C3[cls]); i++;
+    }
+    inst.instanceMatrix.needsUpdate = true; inst.instanceColor.needsUpdate = true;
+  }
+}
+const bots = new Map();
+for (const r of sim.robots) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(.7, .26, .7), new THREE.MeshStandardMaterial({ color: r.tint })); body.position.y = .16; g.add(body);
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(.46, .05, .46), new THREE.MeshStandardMaterial({ emissiveIntensity: .9 })); lamp.position.y = .31; g.add(lamp);
+  const mast = new THREE.Mesh(new THREE.BoxGeometry(.07, 1, .07), new THREE.MeshStandardMaterial({ color: 0xcbd5e1 })); mast.position.set(0, .8, .3); g.add(mast);
+  const fork = new THREE.Mesh(new THREE.BoxGeometry(.56, .04, .46), new THREE.MeshStandardMaterial({ color: 0x94a3b8 })); fork.position.y = .4; g.add(fork);
+  const carry = new THREE.Mesh(tote, new THREE.MeshStandardMaterial({ color: 0x34d399 })); carry.scale.setScalar(.8); g.add(carry);
+  const line = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: r.tint })); scene.add(line);
+  scene.add(g); bots.set(r.id, { g, lamp, fork, carry, line, heading: 0 });
+}
+function paths() {
+  for (const r of sim.robots) { const b = bots.get(r.id); b.line.geometry.setFromPoints([new THREE.Vector3(X(r.c), .03, Z(r.r)), ...r.path.map(p => new THREE.Vector3(X(p.c), .03, Z(p.r)))]); b.line.visible = viewTick == null; }
+}
+let tween = null;
+function fly(pos, target) { tween = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos, t1: target, s: performance.now() }; }
+camera.position.set(0, 18, 18); controls.target.set(0, 0, 0);
+
+function focus() {
+  $('#empty3d').hidden = !!(selRack || selRobot);
+  for (const o of racks.values()) { const on = !selRack || o.rack.id === selRack; o.frame.opacity = on ? 1 : .12; o.tm.opacity = on ? 1 : .15; o.frame.depthWrite = on; }
+  if (selRack && camMode === 'orbit') {
+    const rack = sim.rackById(selRack); const tgt = new THREE.Vector3(X(rack.c0 + 1.5), 1, Z(rack.row));
+    fly(tgt.clone().add(new THREE.Vector3(3.5, 3, rack.face === 'N' ? -5.5 : 5.5)), tgt);
+    $('#cap').textContent = `Rack ${selRack} · 3D`;
+  } else if (selRobot && camMode === 'orbit') {
+    const r = sim.robotById(selRobot); const tgt = new THREE.Vector3(X(r.c), 0, Z(r.r));
+    fly(tgt.clone().add(new THREE.Vector3(4, 5, 5)), tgt); $('#cap').textContent = `${selRobot} · 3D`;
+  }
+  if (camMode === 'robot') $('#cap').textContent = `Robot cam · ${selRobot || '—'}`;
+}
+$('#cam').onclick = e => {
+  const c = e.target.dataset.c; if (!c) return;
+  if (c === 'robot' && !selRobot) { const busy = sim.robots.find(r => r.task && r.task.orderId); if (busy) selRobot = busy.id; }
+  camMode = c; document.querySelectorAll('#cam button').forEach(b => b.classList.toggle('on', b.dataset.c === c));
+  controls.enabled = c === 'orbit'; focus(); inspect();
+};
+
+function openRack(id, bin = null) { selRack = id; selRobot = null; selBin = bin; plan.state.selRack = id; plan.state.selRobot = null; if (camMode === 'robot') $('#cam [data-c="orbit"]').click(); focus(); inspect(); totes(); }
+function selectRobot(id) { selRobot = id; selRack = null; selBin = null; plan.state.selRobot = id; plan.state.selRack = null; focus(); inspect(); }
+function inspect() {
+  const el = $('#inspect');
+  if (selRack) renderRackPanel(el, sim, selRack, { selectedBin: selBin, onBin: b => { selBin = b; inspect(); totes(); }, onRobot: selectRobot });
+  else if (selRobot) renderRobotPanel(el, sim, selRobot, { onRack: openRack, riding: camMode === 'robot', onRideAlong: () => $(`#cam [data-c="${camMode === 'robot' ? 'orbit' : 'robot'}"]`).click() });
+}
+
+$('#heat').onclick = () => { plan.state.heatmap = !plan.state.heatmap; $('#heat').classList.toggle('on', plan.state.heatmap); };
+$('#paths').onclick = () => { plan.state.paths = !plan.state.paths; $('#paths').classList.toggle('on', plan.state.paths); };
+const scrub = $('#scrub');
+scrub.oninput = () => { const t = +scrub.value; viewTick = t >= sim.t ? null : t; plan.state.viewTick = viewTick; $('#scrubLbl').textContent = viewTick == null ? 'LIVE' : `t = ${t}`; if (viewTick != null) sim.pause(); };
+$('#live').onclick = () => { viewTick = null; plan.state.viewTick = null; $('#scrubLbl').textContent = 'LIVE'; sim.play(); };
+addEventListener('keydown', e => { if (e.key === 'Escape') { selRack = selRobot = null; plan.state.selRack = plan.state.selRobot = null; focus(); $('#inspect').innerHTML = '<p class="hint">Nothing selected.</p>'; } });
+$('#tourBtn').onclick = () => startTour(sim, $('#tour'), {
+  overview: () => { selRack = selRobot = null; plan.state.selRack = plan.state.selRobot = null; focus(); fly(new THREE.Vector3(0, 18, 18), new THREE.Vector3(0, 0, 0)); },
+  queue: () => {}, robot: selectRobot, path: id => { selectRobot(id); plan.state.heatmap = true; },
+  rack: (id, bin) => { plan.state.heatmap = false; openRack(id, bin); }, pack: () => { selRack = selRobot = null; focus(); fly(new THREE.Vector3(X(15), 6, Z(15) + 6), new THREE.Vector3(X(15), 0, Z(15))); },
+  end: () => { plan.state.heatmap = false; },
+});
+
+sim.on(() => {
+  flow(); alerts(); totes(); paths(); inspect();
+  scrub.max = sim.t; scrub.min = Math.max(0, sim.t - 119); if (viewTick == null) scrub.value = sim.t;
+});
+flow(); alerts(); totes(); paths();
+
+const clock = new THREE.Clock();
+function frame() {
+  const dt = clock.getDelta();
+  const w = tcv.clientWidth, h = tcv.clientHeight;
+  if (tcv.width !== Math.floor(w * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  if (tween) { const k = Math.min(1, (performance.now() - tween.s) / 800), e = 1 - Math.pow(1 - k, 3); camera.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e); if (k === 1) tween = null; }
+  const f = sim.frac(); const snap = viewTick != null ? sim.snapshotAt(viewTick) : null;
+  for (const r of sim.robots) {
+    const b = bots.get(r.id); const s = snap ? snap.robots.find(x => x.id === r.id) : r; const ff = snap ? 1 : f;
+    b.g.position.set(X(s.pc + (s.c - s.pc) * ff), 0, Z(s.pr + (s.r - s.pr) * ff));
+    if (s.c !== s.pc || s.r !== s.pr) b.heading = Math.atan2(s.c - s.pc, s.r - s.pr);
+    const turn = Math.atan2(Math.sin(b.heading - b.g.rotation.y), Math.cos(b.heading - b.g.rotation.y)); b.g.rotation.y += turn * Math.min(1, dt * 8);
+    b.lamp.material.color.set(STATE_COLORS[s.state]); b.lamp.material.emissive.set(STATE_COLORS[s.state]);
+    const bin = r.task && r.task.binId ? sim.bins.get(r.task.binId) : null;
+    const fy = r.state === 'PICKING' && bin && !snap ? .4 + (bin.level * LH + .2) * Math.min(1, r.task.pick * 2) : .4;
+    b.fork.position.y += (fy - b.fork.position.y) * Math.min(1, dt * 5);
+    b.carry.visible = !snap && !!r.task && r.task.phase === 'TO_PACK'; b.carry.position.y = b.fork.position.y + .2;
+  }
+  if (camMode === 'robot' && selRobot) {
+    const b = bots.get(selRobot); const fwd = new THREE.Vector3(Math.sin(b.g.rotation.y), 0, Math.cos(b.g.rotation.y));
+    camera.position.lerp(b.g.position.clone().addScaledVector(fwd, -3.2).add(new THREE.Vector3(0, 2.2, 0)), Math.min(1, dt * 4));
+    controls.target.lerp(b.g.position.clone().addScaledVector(fwd, 3).add(new THREE.Vector3(0, .5, 0)), Math.min(1, dt * 4));
+    camera.lookAt(controls.target);
+  } else { controls.autoRotate = !!selRack && !tween; controls.update(); }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+frame();
+</script>
+</body>
+</html>
