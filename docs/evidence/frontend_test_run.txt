@@ -1,0 +1,7 @@
+# Frontend test run · 2026-11-22 17:22 · commit e8243e0 · command: cd frontend; npm test
+
+ ✓ src/store/useStore.test.ts > binClass (tote colour in the 3D view) > marks stocked, below-reorder and empty bins 3ms
+ ✓ src/store/useStore.test.ts > store reducer > applies reservation diffs from a tick and drops past bookings 1ms
+ ✓ src/store/useStore.test.ts > store reducer > keeps the newest event first and lights the engine spotlight 0ms
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
